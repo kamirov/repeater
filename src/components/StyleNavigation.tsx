@@ -254,9 +254,7 @@ function StyleNavigationItem({
 export function Brand() {
   return (
     <div className="flex items-center gap-3">
-      <div className="grid size-10 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-sm">
-        <span className="font-display text-xl italic">R</span>
-      </div>
+      <img src="/icon.svg" alt="" className="size-10 rounded-2xl shadow-sm" />
       <div>
         <p className="font-display text-xl font-medium leading-none">Repeater</p>
         <p className="mt-1 text-[0.65rem] font-bold uppercase tracking-[0.18em] text-muted-foreground">
