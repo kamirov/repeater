@@ -77,11 +77,6 @@ export function MoveCard({
             {move.isCombo ? <Component role="img" aria-label="Combo move" className="size-4 shrink-0 text-primary" /> : null}
             <span className={cn("min-w-0 truncate font-semibold", !move.name.trim() && "italic text-muted-foreground")}>{displayName}</span>
           </span>
-          {!expanded && move.description.trim() ? (
-            <span className="mt-1 block truncate text-sm text-muted-foreground">
-              {move.description.trim()}
-            </span>
-          ) : null}
         </button>
         <div className="flex shrink-0 items-center gap-0.5 px-2">
           {referenceHref ? (

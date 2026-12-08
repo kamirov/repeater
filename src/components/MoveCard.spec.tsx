@@ -34,7 +34,7 @@ describe("MoveCard", () => {
       </TooltipProvider>,
     );
 
-    expect(screen.getByText("Clear the slot before leading across.")).toBeVisible();
+    expect(screen.queryByText("Clear the slot before leading across.")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /open reference/i })).toHaveAttribute(
       "href",
       "https://example.com",
