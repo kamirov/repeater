@@ -39,6 +39,7 @@ export type RepeaterStoreState = RepeaterDataV1 & {
   addStyle: (name: string) => Promise<string>;
   renameStyle: (styleId: string, name: string) => Promise<void>;
   deleteStyle: (styleId: string) => Promise<void>;
+  reorderStyles: (orderedStyleIds: string[]) => Promise<void>;
   setActiveStyle: (styleId: string) => Promise<void>;
   addMove: (styleId: string) => Promise<string>;
   updateMove: (styleId: string, moveId: string, patch: MovePatch) => void;
@@ -242,6 +243,26 @@ export function createRepeaterStore(
           throw error;
         } finally {
           set((state) => ({ pendingStyleIds: toggleId(state.pendingStyleIds, styleId, false) }));
+        }
+      },
+      reorderStyles: async (orderedStyleIds) => {
+        const previous = get().styles;
+        const byId = new Map(previous.map((style) => [style.id, style]));
+        if (orderedStyleIds.length !== previous.length || new Set(orderedStyleIds).size !== orderedStyleIds.length || orderedStyleIds.some((id) => !byId.has(id))) return;
+        set({ styles: orderedStyleIds.map((id) => byId.get(id)!) });
+        try {
+          await api.reorderStyles(getSecret(), orderedStyleIds);
+        } catch (error) {
+          handleFailure(error, () => get().reorderStyles(orderedStyleIds));
+          // Restore only the order so edits made while the request was in flight survive.
+          const previousOrder = previous.map((style) => style.id);
+          set((state) => {
+            const current = new Map(state.styles.map((style) => [style.id, style]));
+            const restored = previousOrder.flatMap((id) => current.get(id) ?? []);
+            const added = state.styles.filter((style) => !previousOrder.includes(style.id));
+            return { styles: [...restored, ...added] };
+          });
+          throw error;
         }
       },
       deleteStyle: async (styleId) => {

@@ -10,7 +10,7 @@ function repository(): RepeaterRepository {
     importState: vi.fn().mockImplementation(async (data) => data),
     createStyle: vi.fn().mockImplementation(async (style) => ({ ...style, moves: [] })),
     updateStyle: vi.fn(), deleteStyle: vi.fn(), createMove: vi.fn(), updateMove: vi.fn(),
-    deleteMove: vi.fn(), reorderMoves: vi.fn(), updateSettings: vi.fn(),
+    deleteMove: vi.fn(), reorderMoves: vi.fn(), reorderStyles: vi.fn(), updateSettings: vi.fn(),
   };
 }
 
@@ -140,5 +140,18 @@ describe("Repeater API", () => {
 
     expect(res.statusCode).toBe(204);
     expect(repo.reorderMoves).toHaveBeenCalledWith(styleId, [moveId]);
+  });
+
+  it("validates and dispatches complete style ordering", async () => {
+    const repo = repository();
+    vi.mocked(repo.reorderStyles).mockResolvedValue(true);
+    const handler = createApiHandler({ repository: repo, secret: "correct" });
+    const res = response();
+    const styleId = "00000000-0000-4000-8000-000000000001";
+
+    await handler(request("PUT", ["styles", "order"], { styleIds: [styleId] }, "correct"), res as unknown as VercelResponse);
+
+    expect(res.statusCode).toBe(204);
+    expect(repo.reorderStyles).toHaveBeenCalledWith([styleId]);
   });
 });

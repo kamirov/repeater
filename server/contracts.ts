@@ -39,6 +39,7 @@ export const createMoveSchema = z.object({ id: z.uuid() }).strict();
 export const updateMoveSchema = z
   .object({ name: z.string(), referenceUrl: z.string(), description: z.string(), isCombo: z.boolean() })
   .strict();
+export const styleOrderSchema = z.object({ styleIds: z.array(z.uuid()) }).strict();
 export const moveOrderSchema = z.object({ moveIds: z.array(z.uuid()) }).strict();
 export const settingsPatchSchema = z
   .object({

@@ -1,3 +1,19 @@
+import {
+  DndContext,
+  PointerSensor,
+  TouchSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  arrayMove,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { ChevronsLeft, ChevronsRight, Loader2, Monitor, Moon, MoreHorizontal, Pencil, Plus, Sun, Trash2 } from "lucide-react";
 import { useState } from "react";
 
@@ -32,6 +48,7 @@ type StyleNavigationProps = {
   onRename: (styleId: string, name: string) => void;
   onDelete: (styleId: string) => void;
   onSelect: (styleId: string) => void;
+  onReorder?: (styleIds: string[]) => void;
   onNavigate?: () => void;
   collapsed?: boolean;
   onToggleCollapse?: () => void;
@@ -47,12 +64,25 @@ export function StyleNavigation({
   onRename,
   onDelete,
   onSelect,
+  onReorder,
   onNavigate,
   collapsed = false,
   onToggleCollapse,
   className,
 }: StyleNavigationProps) {
   const { theme, cycleTheme } = useTheme();
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 150, tolerance: 5 } }),
+  );
+  const handleDragEnd = ({ active, over }: DragEndEvent) => {
+    if (!over || active.id === over.id) return;
+    const ids = styles.map((style) => style.id);
+    const oldIndex = ids.indexOf(String(active.id));
+    const newIndex = ids.indexOf(String(over.id));
+    if (oldIndex < 0 || newIndex < 0) return;
+    onReorder?.(arrayMove(ids, oldIndex, newIndex));
+  };
 
   return (
     <div className={cn("flex h-full flex-col", className)}>
@@ -86,6 +116,8 @@ export function StyleNavigation({
           </StyleDialog>
         </div>
         {styles.length ? (
+          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+            <SortableContext items={styles.map((style) => style.id)} strategy={verticalListSortingStrategy}>
           <nav aria-label="Dance styles" className="space-y-1.5">
             {styles.map((style) => (
               <StyleNavigationItem
@@ -103,6 +135,8 @@ export function StyleNavigation({
               />
             ))}
           </nav>
+            </SortableContext>
+          </DndContext>
         ) : (
           collapsed ? (
             <div className="grid place-items-center rounded-xl border border-dashed border-sidebar-border py-3 text-muted-foreground">
@@ -152,15 +186,21 @@ function StyleNavigationItem({
 }) {
   const [renameOpen, setRenameOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: style.id });
+  // Drag is bound to the select button only (no keyboard sensor) so dialog typing never starts a drag.
+  const dragProps = { ...attributes, ...listeners };
+  const sortableStyle = { transform: CSS.Transform.toString(transform), transition };
 
   if (collapsed) {
     return (
+      <div ref={setNodeRef} style={sortableStyle} className={cn(isDragging && "relative z-20 opacity-70")}>
       <Tooltip>
         <TooltipTrigger asChild>
           <button
             type="button"
             aria-label={style.name}
             aria-current={active ? "page" : undefined}
+            {...dragProps}
             className={cn(
               "mx-auto grid size-10 place-items-center rounded-xl border text-sm font-bold outline-none transition focus-visible:ring-2 focus-visible:ring-sidebar-ring",
               active
@@ -176,13 +216,17 @@ function StyleNavigationItem({
         </TooltipTrigger>
         <TooltipContent side="right">{style.name}</TooltipContent>
       </Tooltip>
+      </div>
     );
   }
 
   return (
     <div
+      ref={setNodeRef}
+      style={sortableStyle}
       className={cn(
         "group flex items-center rounded-xl border border-transparent transition",
+        isDragging && "relative z-20 opacity-70",
         active
           ? "border-sidebar-border bg-sidebar-accent text-sidebar-accent-foreground shadow-sm"
           : "text-sidebar-foreground hover:bg-sidebar-accent/60",
@@ -191,14 +235,15 @@ function StyleNavigationItem({
       <button
         type="button"
         aria-label={style.name}
-        className="min-w-0 flex-1 px-3 py-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+        {...dragProps}
+        className="min-w-0 flex-1 cursor-grab px-3 py-3 text-left outline-none active:cursor-grabbing focus-visible:ring-2 focus-visible:ring-sidebar-ring"
         aria-current={active ? "page" : undefined}
         onClick={onSelect}
       >
         <span className="block truncate text-sm font-semibold">{style.name}</span>
-        <span className="mt-0.5 block text-xs text-muted-foreground">
-          {pending ? <span className="flex items-center gap-1"><Loader2 className="size-3 animate-spin" /> Saving…</span> : <>{style.moves.length} {style.moves.length === 1 ? "move" : "moves"}</>}
-        </span>
+        {pending ? (
+          <span className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground"><Loader2 className="size-3 animate-spin" /> Saving…</span>
+        ) : null}
       </button>
       <DropdownMenu>
         <Tooltip>

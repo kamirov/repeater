@@ -14,7 +14,7 @@ function apiWithState(state = empty): RepeaterApi {
     validateSecretWord: vi.fn().mockResolvedValue(true),
     getState: vi.fn().mockResolvedValue(state),
     importState: vi.fn(), createStyle: vi.fn(), updateStyle: vi.fn(), deleteStyle: vi.fn(),
-    createMove: vi.fn(), updateMove: vi.fn(), deleteMove: vi.fn(), reorderMoves: vi.fn(), updateSettings: vi.fn(),
+    createMove: vi.fn(), updateMove: vi.fn(), deleteMove: vi.fn(), reorderMoves: vi.fn(), reorderStyles: vi.fn(), updateSettings: vi.fn(),
   } as RepeaterApi;
 }
 
