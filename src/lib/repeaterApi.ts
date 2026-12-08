@@ -51,6 +51,7 @@ export function createRepeaterApi(fetcher: typeof fetch = fetch) {
     createStyle: (secret: string, style: Pick<DanceStyle, "id" | "name">) => request<DanceStyle>(secret, "/api/styles", { method: "POST", body: JSON.stringify(style) }),
     updateStyle: (secret: string, styleId: string, name: string) => request<DanceStyle>(secret, `/api/styles/${styleId}`, { method: "PATCH", body: JSON.stringify({ name }) }),
     deleteStyle: (secret: string, styleId: string) => request<{ activeStyleId: string | null }>(secret, `/api/styles/${styleId}`, { method: "DELETE" }),
+    reorderStyles: (secret: string, styleIds: string[]) => request<void>(secret, "/api/styles/order", { method: "PUT", body: JSON.stringify({ styleIds }) }),
     createMove: (secret: string, styleId: string, id: string) => request<Move>(secret, `/api/styles/${styleId}/moves`, { method: "POST", body: JSON.stringify({ id }) }),
     updateMove: (secret: string, styleId: string, move: Move) => request<Move>(secret, `/api/styles/${styleId}/moves/${move.id}`, {
       method: "PATCH",

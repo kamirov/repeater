@@ -73,6 +73,9 @@ function Studio({ store }: { store: StoreApi<RepeaterStoreState> }) {
         void state.deleteStyle(styleId).catch(() => toast.error("The dance style was restored because deletion failed."));
         setExpandedMoveId(null);
       },
+      onReorder: (styleIds: string[]) => {
+        void state.reorderStyles(styleIds).catch(() => toast.error("The previous style order was restored."));
+      },
       onSelect: (styleId: string) => {
         if (styleId === state.activeStyleId) return;
         void state.setActiveStyle(styleId);

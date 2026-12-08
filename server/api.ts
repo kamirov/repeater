@@ -8,6 +8,7 @@ import {
   moveOrderSchema,
   repeaterDataSchema,
   settingsPatchSchema,
+  styleOrderSchema,
   updateMoveSchema,
   updateStyleSchema,
   validateSecretWordSchema,
@@ -92,6 +93,10 @@ export function createApiHandler(dependencies: Dependencies = {}) {
           const result = await repository.deleteStyle(styleId);
           return result ? response.status(200).json(result) : response.status(404).json({ error: { code: "NOT_FOUND" } });
         }
+      }
+      if (method === "PUT" && parts.length === 2 && parts[0] === "styles" && parts[1] === "order") {
+        const valid = await repository.reorderStyles(styleOrderSchema.parse(bodyOf(request)).styleIds);
+        return valid ? response.status(204).end() : response.status(400).json({ error: { code: "INVALID_STYLE_ORDER" } });
       }
       if (method === "PUT" && parts[0] === "styles" && parts[2] === "move-order" && parts.length === 3) {
         const valid = await repository.reorderMoves(parts[1], moveOrderSchema.parse(bodyOf(request)).moveIds);

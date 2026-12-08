@@ -3,7 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-import { PracticeCard } from "@/components/PracticeCard";
+import { PracticeCard as BarePracticeCard } from "@/components/PracticeCard";
+import { TooltipProvider } from "@/components/ui/tooltip";
 
 const baseProps = {
   delaySeconds: 5,
@@ -16,6 +17,12 @@ const baseProps = {
   onStart: vi.fn(),
   onStop: vi.fn(),
 };
+
+const PracticeCard = (props: React.ComponentProps<typeof BarePracticeCard>) => (
+  <TooltipProvider>
+    <BarePracticeCard {...props} />
+  </TooltipProvider>
+);
 
 describe("PracticeCard", () => {
   it("disables practice with an explanation when there are no named moves", () => {

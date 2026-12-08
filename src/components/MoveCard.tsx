@@ -128,13 +128,27 @@ export function MoveCard({
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
-          <span
-            aria-label={`${practiceChance}% chance in practice`}
-            className="rounded-md border border-muted-foreground/10 bg-muted-foreground/5 px-1.5 py-0.5 text-[0.65rem] font-medium tabular-nums text-muted-foreground/55"
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span
+                aria-label={`${practiceChance}% chance in practice`}
+                className="rounded-md border border-muted-foreground/10 bg-muted-foreground/5 px-1.5 py-0.5 text-[0.65rem] font-medium tabular-nums text-muted-foreground/55"
+              >
+                {practiceChance}%
+              </span>
+            </TooltipTrigger>
+            <TooltipContent>Chance this move is picked next in practice</TooltipContent>
+          </Tooltip>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={`Toggle ${displayName}`}
+            aria-expanded={expanded}
+            onClick={() => onExpandedChange(!expanded)}
           >
-            {practiceChance}%
-          </span>
-          <ChevronDown className={cn("ml-1 size-4 text-muted-foreground transition-transform", expanded && "rotate-180")} aria-hidden="true" />
+            <ChevronDown className={cn("size-4 text-muted-foreground transition-transform", expanded && "rotate-180")} aria-hidden="true" />
+          </Button>
         </div>
       </div>
       {expanded ? (
@@ -175,7 +189,6 @@ export function MoveCard({
               onChange={(event) => onChange({ ...move, name: event.target.value })}
               onBlur={onFlush}
             />
-            {!move.name.trim() ? <p className="text-xs text-muted-foreground">Name this move before including it in practice.</p> : null}
           </div>
           <div className="space-y-2">
             <Label htmlFor={`move-url-${move.id}`}>Reference URL</Label>

@@ -19,6 +19,7 @@ export interface RepeaterRepository {
   updateMove(styleId: string, moveId: string, patch: Omit<Move, "id">): Promise<Move | null>;
   deleteMove(styleId: string, moveId: string): Promise<boolean>;
   reorderMoves(styleId: string, moveIds: string[]): Promise<boolean>;
+  reorderStyles(styleIds: string[]): Promise<boolean>;
   updateSettings(patch: SettingsPatch): Promise<Pick<RepeaterDataV1, "activeStyleId" | "delaySeconds" | "comboDelaySeconds"> | null>;
 }
 
@@ -207,6 +208,23 @@ export function createDatabaseRepository(databaseUrl = process.env.DATABASE_URL)
         }
         for (const [position, id] of moveIds.entries()) {
           await tx.update(moves).set({ position, updatedAt: new Date() }).where(eq(moves.id, id));
+        }
+        return true;
+      });
+    },
+    async reorderStyles(styleIds) {
+      return db.transaction(async (tx) => {
+        const existing = await tx.select({ id: danceStyles.id }).from(danceStyles);
+        if (
+          existing.length !== styleIds.length ||
+          new Set(styleIds).size !== styleIds.length ||
+          styleIds.some((id) => !existing.some((style) => style.id === id))
+        ) return false;
+        for (const [index, id] of styleIds.entries()) {
+          await tx.update(danceStyles).set({ position: -index - 1 }).where(eq(danceStyles.id, id));
+        }
+        for (const [position, id] of styleIds.entries()) {
+          await tx.update(danceStyles).set({ position, updatedAt: new Date() }).where(eq(danceStyles.id, id));
         }
         return true;
       });

@@ -22,6 +22,7 @@ function fakeApi(state: RepeaterDataV1 = empty): RepeaterApi {
     updateMove: vi.fn().mockImplementation(async (_secret, _styleId, move) => move),
     deleteMove: vi.fn().mockResolvedValue(undefined),
     reorderMoves: vi.fn().mockResolvedValue(undefined),
+    reorderStyles: vi.fn().mockResolvedValue(undefined),
     updateSettings: vi.fn().mockImplementation(async (_secret, patch) => ({ activeStyleId: null, delaySeconds: 5, ...patch })),
   };
 }
@@ -183,8 +184,10 @@ describe("createRepeaterStore", () => {
     await store.getState().flushDelay();
     store.getState().setComboDelaySeconds(20);
     await store.getState().flushComboDelay();
+    await store.getState().reorderStyles([styleTwoId, styleId]);
     await store.getState().deleteStyle(styleId);
 
+    expect(api.reorderStyles).toHaveBeenCalledWith("secret", [styleTwoId, styleId]);
     expect(api.updateStyle).toHaveBeenCalledWith("secret", styleId, "Salsa on 2");
     expect(api.updateSettings).toHaveBeenCalledWith("secret", { activeStyleId: styleTwoId });
     expect(api.reorderMoves).toHaveBeenCalledWith("secret", styleId, [moveTwoId, moveId]);
