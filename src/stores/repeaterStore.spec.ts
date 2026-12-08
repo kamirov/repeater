@@ -27,6 +27,10 @@ function fakeApi(state: RepeaterDataV1 = empty): RepeaterApi {
   };
 }
 
+function useRenamedStyle(store: ReturnType<typeof createRepeaterStore>) {
+  store.setState((current) => ({ styles: current.styles.map((style) => style.id === styleId ? { ...style, name: "Salsa on 2" } : style) }));
+}
+
 describe("createRepeaterStore", () => {
   it("loads local development state without asking for a secret", async () => {
     const api = fakeApi({ ...empty, delaySeconds: 7 });
@@ -218,5 +222,31 @@ describe("createRepeaterStore", () => {
     await store.getState().flushMove(styleId, moveId);
     expect(store.getState().styles[0].moves[0].name).toBe("New");
     expect(store.getState().moveSaveErrors[moveId]).toBe("save failed");
+  });
+  it("restores only the style order when a reorder fails, keeping later edits", async () => {
+    const state: RepeaterDataV1 = {
+      version: 1,
+      styles: [
+        { id: styleId, name: "Salsa", moves: [] },
+        { id: styleTwoId, name: "Bachata", moves: [] },
+      ],
+      activeStyleId: styleId,
+      delaySeconds: 5,
+      comboDelaySeconds: 8,
+    };
+    const api = fakeApi(state);
+    let rejectOrder: ((error: Error) => void) | undefined;
+    vi.mocked(api.reorderStyles).mockReturnValue(new Promise<void>((_, reject) => { rejectOrder = reject; }));
+    const store = createRepeaterStore(localStorage, api);
+    await store.getState().submitSecret("secret");
+
+    const pending = store.getState().reorderStyles([styleTwoId, styleId]).catch(() => undefined);
+    expect(store.getState().styles.map((style) => style.id)).toEqual([styleTwoId, styleId]);
+    useRenamedStyle(store);
+    rejectOrder?.(new Error("fail"));
+    await pending;
+
+    expect(store.getState().styles.map((style) => style.id)).toEqual([styleId, styleTwoId]);
+    expect(store.getState().styles[0].name).toBe("Salsa on 2");
   });
 });

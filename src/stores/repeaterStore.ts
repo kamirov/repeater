@@ -254,7 +254,14 @@ export function createRepeaterStore(
           await api.reorderStyles(getSecret(), orderedStyleIds);
         } catch (error) {
           handleFailure(error, () => get().reorderStyles(orderedStyleIds));
-          set({ styles: previous });
+          // Restore only the order so edits made while the request was in flight survive.
+          const previousOrder = previous.map((style) => style.id);
+          set((state) => {
+            const current = new Map(state.styles.map((style) => [style.id, style]));
+            const restored = previousOrder.flatMap((id) => current.get(id) ?? []);
+            const added = state.styles.filter((style) => !previousOrder.includes(style.id));
+            return { styles: [...restored, ...added] };
+          });
           throw error;
         }
       },
