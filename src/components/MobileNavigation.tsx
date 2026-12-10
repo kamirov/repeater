@@ -4,14 +4,14 @@ import { useState } from "react";
 import { Brand, StyleNavigation } from "@/components/StyleNavigation";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import type { DanceStyle } from "@/types/repeater";
+import type { DanceStyle, StyleDetails } from "@/types/repeater";
 
 type MobileNavigationProps = {
   styles: DanceStyle[];
   activeStyleId: string | null;
   pendingStyleIds?: Set<string>;
   onCreate: (name: string) => void;
-  onRename: (styleId: string, name: string) => void;
+  onEdit: (styleId: string, details: StyleDetails) => void;
   onDelete: (styleId: string) => void;
   onSelect: (styleId: string) => void;
 };

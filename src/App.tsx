@@ -20,7 +20,7 @@ import {
   repeaterStore,
   type RepeaterStoreState,
 } from "@/stores/repeaterStore";
-import type { Move } from "@/types/repeater";
+import type { Move, StyleDetails } from "@/types/repeater";
 
 export function RepeaterApp({
   store = repeaterStore,
@@ -66,8 +66,8 @@ function Studio({ store }: { store: StoreApi<RepeaterStoreState> }) {
         void state.addStyle(name).catch(() => toast.error("The dance style could not be created."));
         setExpandedMoveId(null);
       },
-      onRename: (styleId: string, name: string) => {
-        void state.renameStyle(styleId, name).catch(() => toast.error("The dance style could not be renamed."));
+      onEdit: (styleId: string, details: StyleDetails) => {
+        void state.editStyle(styleId, details).catch(() => toast.error("The dance style could not be saved."));
       },
       onDelete: (styleId: string) => {
         void state.deleteStyle(styleId).catch(() => toast.error("The dance style was restored because deletion failed."));

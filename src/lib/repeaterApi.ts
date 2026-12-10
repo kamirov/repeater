@@ -1,4 +1,4 @@
-import type { DanceStyle, Move, RepeaterDataV1 } from "@/types/repeater";
+import type { DanceStyle, Move, RepeaterDataV1, StyleDetails } from "@/types/repeater";
 
 export class RepeaterApiError extends Error {
   constructor(message: string, readonly status: number, readonly code?: string) {
@@ -49,7 +49,7 @@ export function createRepeaterApi(fetcher: typeof fetch = fetch) {
     getState: (secret: string) => request<RepeaterDataV1>(secret, "/api/state"),
     importState: (secret: string, data: RepeaterDataV1) => request<RepeaterDataV1>(secret, "/api/state/import", { method: "POST", body: JSON.stringify(data) }),
     createStyle: (secret: string, style: Pick<DanceStyle, "id" | "name">) => request<DanceStyle>(secret, "/api/styles", { method: "POST", body: JSON.stringify(style) }),
-    updateStyle: (secret: string, styleId: string, name: string) => request<DanceStyle>(secret, `/api/styles/${styleId}`, { method: "PATCH", body: JSON.stringify({ name }) }),
+    updateStyle: (secret: string, styleId: string, patch: StyleDetails) => request<DanceStyle>(secret, `/api/styles/${styleId}`, { method: "PATCH", body: JSON.stringify(patch) }),
     deleteStyle: (secret: string, styleId: string) => request<{ activeStyleId: string | null }>(secret, `/api/styles/${styleId}`, { method: "DELETE" }),
     reorderStyles: (secret: string, styleIds: string[]) => request<void>(secret, "/api/styles/order", { method: "PUT", body: JSON.stringify({ styleIds }) }),
     createMove: (secret: string, styleId: string, id: string) => request<Move>(secret, `/api/styles/${styleId}/moves`, { method: "POST", body: JSON.stringify({ id }) }),

@@ -1,0 +1,1 @@
+ALTER TABLE "dance_styles" ADD COLUMN "description" text DEFAULT '' NOT NULL;

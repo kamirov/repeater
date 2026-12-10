@@ -6,6 +6,8 @@ import ws from "ws";
 import type { DanceStyle, Move, RepeaterDataV1 } from "../src/types/repeater.js";
 import { appSettings, danceStyles, moves } from "./db/schema.js";
 
+export type StylePatch = { name: string; description?: string };
+
 export type SettingsPatch = Partial<Pick<RepeaterDataV1, "activeStyleId" | "delaySeconds" | "comboDelaySeconds">>;
 
 export interface RepeaterRepository {
@@ -13,7 +15,7 @@ export interface RepeaterRepository {
   getState(): Promise<RepeaterDataV1>;
   importState(data: RepeaterDataV1): Promise<RepeaterDataV1>;
   createStyle(style: Pick<DanceStyle, "id" | "name">): Promise<DanceStyle>;
-  updateStyle(styleId: string, name: string): Promise<DanceStyle | null>;
+  updateStyle(styleId: string, patch: StylePatch): Promise<DanceStyle | null>;
   deleteStyle(styleId: string): Promise<{ activeStyleId: string | null } | null>;
   createMove(styleId: string, moveId: string): Promise<Move | null>;
   updateMove(styleId: string, moveId: string, patch: Omit<Move, "id">): Promise<Move | null>;
@@ -58,6 +60,7 @@ export function createDatabaseRepository(databaseUrl = process.env.DATABASE_URL)
       styles: styleRows.map((style) => ({
         id: style.id,
         name: style.name,
+        description: style.description,
         moves: movesByStyle.get(style.id) ?? [],
       })),
       activeStyleId: settings?.activeStyleId ?? null,
@@ -75,7 +78,7 @@ export function createDatabaseRepository(databaseUrl = process.env.DATABASE_URL)
         if (existing.value > 0) throw new RepositoryConflictError("Backend data already exists.");
         if (data.styles.length) {
           await tx.insert(danceStyles).values(
-            data.styles.map((style, position) => ({ id: style.id, name: style.name, position })),
+            data.styles.map((style, position) => ({ id: style.id, name: style.name, description: style.description, position })),
           );
           const moveValues = data.styles.flatMap((style) =>
             style.moves.map((move, position) => ({ ...move, styleId: style.id, position })),
@@ -100,20 +103,20 @@ export function createDatabaseRepository(databaseUrl = process.env.DATABASE_URL)
     async createStyle(style) {
       return db.transaction(async (tx) => {
         const [existing] = await tx.select().from(danceStyles).where(eq(danceStyles.id, style.id)).limit(1);
-        if (existing) return { id: existing.id, name: existing.name, moves: [] };
+        if (existing) return { id: existing.id, name: existing.name, description: existing.description, moves: [] };
         const [position] = await tx.select({ value: max(danceStyles.position) }).from(danceStyles);
         const [created] = await tx.insert(danceStyles).values({ ...style, position: (position.value ?? -1) + 1 }).returning();
         await tx
           .insert(appSettings)
           .values({ id: 1, activeStyleId: created.id })
           .onConflictDoUpdate({ target: appSettings.id, set: { activeStyleId: created.id, updatedAt: new Date() } });
-        return { id: created.id, name: created.name, moves: [] };
+        return { id: created.id, name: created.name, description: created.description, moves: [] };
       });
     },
-    async updateStyle(styleId, name) {
+    async updateStyle(styleId, { name, description }) {
       const [updated] = await db
         .update(danceStyles)
-        .set({ name, updatedAt: new Date() })
+        .set({ name, ...(description === undefined ? {} : { description }), updatedAt: new Date() })
         .where(eq(danceStyles.id, styleId))
         .returning();
       if (!updated) return null;
@@ -121,6 +124,7 @@ export function createDatabaseRepository(databaseUrl = process.env.DATABASE_URL)
       return {
         id: updated.id,
         name: updated.name,
+        description: updated.description,
         moves: styleMoves.map(({ id, name: moveName, referenceUrl, description, isCombo }) => ({
           id,
           name: moveName,

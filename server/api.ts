@@ -86,7 +86,7 @@ export function createApiHandler(dependencies: Dependencies = {}) {
         const styleId = parts[1];
         if (method === "PATCH") {
           const body = updateStyleSchema.parse(bodyOf(request));
-          const result = await repository.updateStyle(styleId, body.name);
+          const result = await repository.updateStyle(styleId, body);
           return result ? response.status(200).json(result) : response.status(404).json({ error: { code: "NOT_FOUND" } });
         }
         if (method === "DELETE") {

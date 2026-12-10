@@ -52,6 +52,11 @@ export function MoveWorkspace({
         <div>
           <p className="mb-2 text-[0.68rem] font-bold uppercase tracking-[0.2em] text-primary">Move library</p>
           <h1 id="style-heading" className="font-display text-4xl font-medium tracking-tight sm:text-5xl">{style.name}</h1>
+          {style.description.trim() ? (
+            <p className="mt-3 max-w-3xl whitespace-pre-line text-sm leading-relaxed text-muted-foreground sm:text-base">
+              {style.description}
+            </p>
+          ) : null}
         </div>
         <div className="mt-6 grid grid-cols-[minmax(0,1fr)_minmax(0,auto)_minmax(0,1fr)] items-center gap-2 sm:gap-4">
           <div className="min-w-0 justify-self-start">

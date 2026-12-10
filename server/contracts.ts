@@ -11,6 +11,7 @@ export const moveSchema = z.object({
 export const danceStyleSchema = z.object({
   id: z.uuid(),
   name: z.string().trim().min(1),
+  description: z.string().trim().default(""),
   moves: z.array(moveSchema),
 });
 
@@ -34,7 +35,9 @@ export const repeaterDataSchema = z
   }));
 
 export const createStyleSchema = z.object({ id: z.uuid(), name: z.string().trim().min(1) }).strict();
-export const updateStyleSchema = z.object({ name: z.string().trim().min(1) }).strict();
+export const updateStyleSchema = z
+  .object({ name: z.string().trim().min(1), description: z.string().trim().optional() })
+  .strict();
 export const createMoveSchema = z.object({ id: z.uuid() }).strict();
 export const updateMoveSchema = z
   .object({ name: z.string(), referenceUrl: z.string(), description: z.string(), isCombo: z.boolean() })
