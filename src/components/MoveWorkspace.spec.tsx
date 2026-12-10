@@ -9,6 +9,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 const style = {
   id: "00000000-0000-4000-8000-000000000001",
   name: "Salsa",
+  description: "",
   moves: [{ id: "00000000-0000-4000-8000-000000000101", name: "Cross-body lead", referenceUrl: "", description: "Keep the slot.", isCombo: false }],
 };
 
@@ -147,5 +148,34 @@ describe("MoveWorkspace", () => {
       /></TooltipProvider>,
     );
     expect(screen.getByRole("heading", { name: /add the first move/i })).toBeVisible();
+  });
+
+  it("shows the style description under the name only when one is set", () => {
+    const renderWorkspace = (description: string) => render(
+      <TooltipProvider><MoveWorkspace
+        style={{ ...style, description }}
+        practice={practice}
+        currentMove={null}
+        progress={null}
+        expandedMoveId={null}
+        onAddMove={vi.fn()}
+        onExpandedChange={vi.fn()}
+        onChangeMove={vi.fn()}
+        onDeleteMove={vi.fn()}
+        onReorderMoves={vi.fn()}
+        pendingMoveIds={new Set()}
+        moveSaveErrors={{}}
+        reordering={false}
+        onFlushMove={vi.fn()}
+        onRetryMove={vi.fn()}
+      /></TooltipProvider>,
+    );
+
+    const { unmount } = renderWorkspace("Cuban-style footwork");
+    expect(screen.getByText("Cuban-style footwork")).toBeVisible();
+    unmount();
+
+    const { container } = renderWorkspace("");
+    expect(container.querySelector("#style-heading + p")).toBeNull();
   });
 });

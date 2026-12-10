@@ -38,14 +38,14 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { useTheme } from "@/providers/ThemeProvider";
-import type { DanceStyle } from "@/types/repeater";
+import type { DanceStyle, StyleDetails } from "@/types/repeater";
 
 type StyleNavigationProps = {
   styles: DanceStyle[];
   activeStyleId: string | null;
   pendingStyleIds?: Set<string>;
   onCreate: (name: string) => void;
-  onRename: (styleId: string, name: string) => void;
+  onEdit: (styleId: string, details: StyleDetails) => void;
   onDelete: (styleId: string) => void;
   onSelect: (styleId: string) => void;
   onReorder?: (styleIds: string[]) => void;
@@ -61,7 +61,7 @@ export function StyleNavigation({
   activeStyleId,
   pendingStyleIds = new Set(),
   onCreate,
-  onRename,
+  onEdit,
   onDelete,
   onSelect,
   onReorder,
@@ -109,7 +109,7 @@ export function StyleNavigation({
           <p className="text-[0.68rem] font-bold uppercase tracking-[0.2em] text-muted-foreground">
             <span className={collapsed ? "sr-only" : undefined}>Dance styles</span>
           </p>
-          <StyleDialog mode="create" onSubmit={onCreate}>
+          <StyleDialog mode="create" onSubmit={({ name }) => onCreate(name)}>
             <Button size="icon-sm" variant="ghost" aria-label="Add dance style">
               <Plus />
             </Button>
@@ -130,7 +130,7 @@ export function StyleNavigation({
                   onSelect(style.id);
                   onNavigate?.();
                 }}
-                onRename={(name) => onRename(style.id, name)}
+                onEdit={(details) => onEdit(style.id, details)}
                 onDelete={() => onDelete(style.id)}
               />
             ))}
@@ -173,7 +173,7 @@ function StyleNavigationItem({
   pending,
   collapsed,
   onSelect,
-  onRename,
+  onEdit,
   onDelete,
 }: {
   style: DanceStyle;
@@ -181,10 +181,10 @@ function StyleNavigationItem({
   pending: boolean;
   collapsed: boolean;
   onSelect: () => void;
-  onRename: (name: string) => void;
+  onEdit: (details: StyleDetails) => void;
   onDelete: () => void;
 }) {
-  const [renameOpen, setRenameOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: style.id });
   // Drag is bound to the select button only (no keyboard sensor) so dialog typing never starts a drag.
@@ -263,8 +263,8 @@ function StyleNavigationItem({
           <TooltipContent>Style actions</TooltipContent>
         </Tooltip>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem onSelect={() => setRenameOpen(true)}>
-            <Pencil /> Rename
+          <DropdownMenuItem onSelect={() => setEditOpen(true)}>
+            <Pencil /> Edit
           </DropdownMenuItem>
           <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={() => setDeleteOpen(true)}>
             <Trash2 /> Delete
@@ -272,11 +272,12 @@ function StyleNavigationItem({
         </DropdownMenuContent>
       </DropdownMenu>
       <StyleDialog
-        mode="rename"
+        mode="edit"
         initialName={style.name}
-        open={renameOpen}
-        onOpenChange={setRenameOpen}
-        onSubmit={onRename}
+        initialDescription={style.description}
+        open={editOpen}
+        onOpenChange={setEditOpen}
+        onSubmit={onEdit}
       />
       <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
         <AlertDialogContent>

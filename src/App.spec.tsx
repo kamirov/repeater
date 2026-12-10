@@ -41,7 +41,7 @@ describe("RepeaterApp startup", () => {
     const user = userEvent.setup();
     const state: RepeaterDataV1 = {
       version: 1,
-      styles: [{ id: "00000000-0000-4000-8000-000000000001", name: "Salsa", moves: [] }],
+      styles: [{ id: "00000000-0000-4000-8000-000000000001", name: "Salsa", description: "", moves: [] }],
       activeStyleId: "00000000-0000-4000-8000-000000000001",
       delaySeconds: 5,
       comboDelaySeconds: 8,
@@ -62,6 +62,7 @@ describe("RepeaterApp startup", () => {
       styles: [{
         id: "00000000-0000-4000-8000-000000000001",
         name: "Salsa",
+        description: "",
         moves: [
           { id: "move-one", name: "One", referenceUrl: "", description: "", isCombo: false },
           { id: "move-two", name: "Two", referenceUrl: "", description: "", isCombo: true },
@@ -87,7 +88,7 @@ describe("RepeaterApp startup", () => {
     localStorage.setItem(REPEATER_SECRET_KEY, "secret");
     localStorage.setItem("repeater:app-data:v1", JSON.stringify({
       version: 1,
-      styles: [{ id: "00000000-0000-4000-8000-000000000001", name: "Salsa", moves: [] }],
+      styles: [{ id: "00000000-0000-4000-8000-000000000001", name: "Salsa", description: "", moves: [] }],
       activeStyleId: "00000000-0000-4000-8000-000000000001",
       delaySeconds: 8,
       comboDelaySeconds: 8,

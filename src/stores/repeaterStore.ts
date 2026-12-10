@@ -3,7 +3,7 @@ import { createStore, type StoreApi } from "zustand/vanilla";
 
 import { createRepeaterApi, RepeaterApiError, type RepeaterApi } from "@/lib/repeaterApi";
 import { isLocalhost } from "@/lib/environment";
-import type { Move, RepeaterDataV1 } from "@/types/repeater";
+import type { Move, RepeaterDataV1, StyleDetails } from "@/types/repeater";
 import { repeaterDataSchema } from "../../server/contracts";
 
 export const REPEATER_STORAGE_KEY = "repeater:app-data:v1";
@@ -37,7 +37,7 @@ export type RepeaterStoreState = RepeaterDataV1 & {
   dismissLegacyImport: () => void;
   importLegacyData: () => Promise<void>;
   addStyle: (name: string) => Promise<string>;
-  renameStyle: (styleId: string, name: string) => Promise<void>;
+  editStyle: (styleId: string, details: StyleDetails) => Promise<void>;
   deleteStyle: (styleId: string) => Promise<void>;
   reorderStyles: (orderedStyleIds: string[]) => Promise<void>;
   setActiveStyle: (styleId: string) => Promise<void>;
@@ -218,7 +218,7 @@ export function createRepeaterStore(
         const resolvedName = name.trim();
         if (!resolvedName) throw new Error("Style name is required.");
         const id = crypto.randomUUID();
-        set((state) => ({ styles: [...state.styles, { id, name: resolvedName, moves: [] }], activeStyleId: id, pendingStyleIds: toggleId(state.pendingStyleIds, id, true) }));
+        set((state) => ({ styles: [...state.styles, { id, name: resolvedName, description: "", moves: [] }], activeStyleId: id, pendingStyleIds: toggleId(state.pendingStyleIds, id, true) }));
         try {
           await api.createStyle(getSecret(), { id, name: resolvedName });
         } catch (error) {
@@ -230,16 +230,17 @@ export function createRepeaterStore(
         }
         return id;
       },
-      renameStyle: async (styleId, name) => {
-        const resolvedName = name.trim();
-        const previous = get().styles.find((style) => style.id === styleId)?.name;
-        if (!resolvedName || previous === undefined) return;
-        set((state) => ({ styles: state.styles.map((style) => style.id === styleId ? { ...style, name: resolvedName } : style), pendingStyleIds: toggleId(state.pendingStyleIds, styleId, true) }));
+      editStyle: async (styleId, details) => {
+        const resolved: StyleDetails = { name: details.name.trim(), description: details.description.trim() };
+        const current = get().styles.find((style) => style.id === styleId);
+        if (!resolved.name || !current) return;
+        const previous: StyleDetails = { name: current.name, description: current.description };
+        set((state) => ({ styles: state.styles.map((style) => style.id === styleId ? { ...style, ...resolved } : style), pendingStyleIds: toggleId(state.pendingStyleIds, styleId, true) }));
         try {
-          await api.updateStyle(getSecret(), styleId, resolvedName);
+          await api.updateStyle(getSecret(), styleId, resolved);
         } catch (error) {
-          handleFailure(error, () => get().renameStyle(styleId, resolvedName));
-          set((state) => ({ styles: state.styles.map((style) => style.id === styleId ? { ...style, name: previous } : style) }));
+          handleFailure(error, () => get().editStyle(styleId, resolved));
+          set((state) => ({ styles: state.styles.map((style) => style.id === styleId ? { ...style, ...previous } : style) }));
           throw error;
         } finally {
           set((state) => ({ pendingStyleIds: toggleId(state.pendingStyleIds, styleId, false) }));

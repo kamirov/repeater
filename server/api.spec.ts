@@ -114,6 +114,38 @@ describe("Repeater API", () => {
     expect(repo.createStyle).not.toHaveBeenCalled();
   });
 
+  it("dispatches a trimmed style name and description on update", async () => {
+    const repo = repository();
+    const styleId = "00000000-0000-4000-8000-000000000001";
+    vi.mocked(repo.updateStyle).mockResolvedValue({ id: styleId, name: "Salsa", description: "Footwork", moves: [] });
+    const handler = createApiHandler({ repository: repo, secret: "correct" });
+    const withDescription = response();
+    const nameOnly = response();
+
+    await handler(request("PATCH", ["styles", styleId], { name: " Salsa ", description: " Footwork " }, "correct"), withDescription as unknown as VercelResponse);
+    await handler(request("PATCH", ["styles", styleId], { name: "Salsa" }, "correct"), nameOnly as unknown as VercelResponse);
+
+    expect(withDescription.statusCode).toBe(200);
+    expect(repo.updateStyle).toHaveBeenNthCalledWith(1, styleId, { name: "Salsa", description: "Footwork" });
+    expect(repo.updateStyle).toHaveBeenNthCalledWith(2, styleId, { name: "Salsa" });
+  });
+
+  it("defaults a missing style description when importing legacy data", async () => {
+    const repo = repository();
+    const handler = createApiHandler({ repository: repo, secret: "correct" });
+    const res = response();
+    const styleId = "00000000-0000-4000-8000-000000000001";
+
+    await handler(request("POST", ["state", "import"], {
+      version: 1, styles: [{ id: styleId, name: "Salsa", moves: [] }], activeStyleId: styleId, delaySeconds: 5,
+    }, "correct"), res as unknown as VercelResponse);
+
+    expect(res.statusCode).toBe(201);
+    expect(repo.importState).toHaveBeenCalledWith(expect.objectContaining({
+      styles: [{ id: styleId, name: "Salsa", description: "", moves: [] }],
+    }));
+  });
+
   it("maps an empty-only import conflict to 409", async () => {
     const repo = repository();
     vi.mocked(repo.importState).mockRejectedValue(new RepositoryConflictError("exists"));

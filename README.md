@@ -4,7 +4,7 @@ Repeater is a browser-based dance practice studio. Dance styles, ordered moves, 
 
 ## Features
 
-- Multiple dance styles with rename and delete controls
+- Multiple dance styles with edit (name and optional description) and delete controls
 - Expandable move editors for names, reference URLs, and notes
 - Pointer, touch, and keyboard-accessible drag-and-drop ordering
 - Weighted spoken prompts with no immediate repeats when alternatives exist, using a separate period for combo moves

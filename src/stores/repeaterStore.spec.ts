@@ -16,7 +16,7 @@ function fakeApi(state: RepeaterDataV1 = empty): RepeaterApi {
     getState: vi.fn().mockResolvedValue(state),
     importState: vi.fn().mockImplementation(async (_secret, data) => data),
     createStyle: vi.fn().mockImplementation(async (_secret, style) => ({ ...style, moves: [] })),
-    updateStyle: vi.fn().mockImplementation(async (_secret, id, name) => ({ id, name, moves: [] })),
+    updateStyle: vi.fn().mockImplementation(async (_secret, id, details) => ({ id, ...details, moves: [] })),
     deleteStyle: vi.fn().mockResolvedValue({ activeStyleId: null }),
     createMove: vi.fn().mockImplementation(async (_secret, _styleId, id) => ({ id, name: "", referenceUrl: "", description: "", isCombo: false })),
     updateMove: vi.fn().mockImplementation(async (_secret, _styleId, move) => move),
@@ -72,7 +72,7 @@ describe("createRepeaterStore", () => {
   it("offers and imports valid local data only after an empty backend load", async () => {
     const legacy = {
       version: 1,
-      styles: [{ id: styleId, name: "Salsa", moves: [{ id: moveId, name: "One", referenceUrl: "", description: "" }] }],
+      styles: [{ id: styleId, name: "Salsa", description: "", moves: [{ id: moveId, name: "One", referenceUrl: "", description: "" }] }],
       activeStyleId: styleId,
       delaySeconds: 8,
     };
@@ -100,7 +100,7 @@ describe("createRepeaterStore", () => {
 
     expect(createdStyleId).toBe(styleId);
     expect(createdMoveId).toBe(moveId);
-    expect(store.getState().styles[0]).toMatchObject({ name: "Salsa", moves: [{ id: moveId }] });
+    expect(store.getState().styles[0]).toMatchObject({ name: "Salsa", description: "", moves: [{ id: moveId }] });
     expect(api.createStyle).toHaveBeenCalledWith("secret", { id: styleId, name: "Salsa" });
     expect(api.createMove).toHaveBeenCalledWith("secret", styleId, moveId);
   });
@@ -111,6 +111,7 @@ describe("createRepeaterStore", () => {
       styles: [{
         id: styleId,
         name: "Salsa",
+        description: "",
         moves: [
           { id: moveId, name: "One", referenceUrl: "", description: "", isCombo: false },
           { id: moveTwoId, name: "Two", referenceUrl: "", description: "", isCombo: true },
@@ -134,7 +135,7 @@ describe("createRepeaterStore", () => {
     vi.useFakeTimers();
     const state: RepeaterDataV1 = {
       version: 1,
-      styles: [{ id: styleId, name: "Salsa", moves: [{ id: moveId, name: "", referenceUrl: "", description: "", isCombo: false }] }],
+      styles: [{ id: styleId, name: "Salsa", description: "", moves: [{ id: moveId, name: "", referenceUrl: "", description: "", isCombo: false }] }],
       activeStyleId: styleId,
       delaySeconds: 5,
       comboDelaySeconds: 8,
@@ -165,11 +166,11 @@ describe("createRepeaterStore", () => {
     const state: RepeaterDataV1 = {
       version: 1,
       styles: [
-        { id: styleId, name: "Salsa", moves: [
+        { id: styleId, name: "Salsa", description: "", moves: [
           { id: moveId, name: "One", referenceUrl: "", description: "", isCombo: false },
           { id: moveTwoId, name: "Two", referenceUrl: "", description: "", isCombo: true },
         ] },
-        { id: styleTwoId, name: "Bachata", moves: [] },
+        { id: styleTwoId, name: "Bachata", description: "", moves: [] },
       ],
       activeStyleId: styleId,
       delaySeconds: 5,
@@ -180,7 +181,8 @@ describe("createRepeaterStore", () => {
     const store = createRepeaterStore(localStorage, api);
     await store.getState().submitSecret("secret");
 
-    await store.getState().renameStyle(styleId, "Salsa on 2");
+    await store.getState().editStyle(styleId, { name: "Salsa on 2", description: "  Cuban-style footwork  " });
+    expect(store.getState().styles.find((style) => style.id === styleId)).toMatchObject({ name: "Salsa on 2", description: "Cuban-style footwork" });
     await store.getState().setActiveStyle(styleTwoId);
     await store.getState().reorderMoves(styleId, [moveTwoId, moveId]);
     await store.getState().deleteMove(styleId, moveId);
@@ -192,7 +194,7 @@ describe("createRepeaterStore", () => {
     await store.getState().deleteStyle(styleId);
 
     expect(api.reorderStyles).toHaveBeenCalledWith("secret", [styleTwoId, styleId]);
-    expect(api.updateStyle).toHaveBeenCalledWith("secret", styleId, "Salsa on 2");
+    expect(api.updateStyle).toHaveBeenCalledWith("secret", styleId, { name: "Salsa on 2", description: "Cuban-style footwork" });
     expect(api.updateSettings).toHaveBeenCalledWith("secret", { activeStyleId: styleTwoId });
     expect(api.reorderMoves).toHaveBeenCalledWith("secret", styleId, [moveTwoId, moveId]);
     expect(api.deleteMove).toHaveBeenCalledWith("secret", styleId, moveId);
@@ -204,7 +206,7 @@ describe("createRepeaterStore", () => {
   it("rolls back a failed destructive mutation and retains failed move edits", async () => {
     const state: RepeaterDataV1 = {
       version: 1,
-      styles: [{ id: styleId, name: "Salsa", moves: [{ id: moveId, name: "Old", referenceUrl: "", description: "", isCombo: false }] }],
+      styles: [{ id: styleId, name: "Salsa", description: "", moves: [{ id: moveId, name: "Old", referenceUrl: "", description: "", isCombo: false }] }],
       activeStyleId: styleId,
       delaySeconds: 5,
       comboDelaySeconds: 8,
@@ -227,8 +229,8 @@ describe("createRepeaterStore", () => {
     const state: RepeaterDataV1 = {
       version: 1,
       styles: [
-        { id: styleId, name: "Salsa", moves: [] },
-        { id: styleTwoId, name: "Bachata", moves: [] },
+        { id: styleId, name: "Salsa", description: "", moves: [] },
+        { id: styleTwoId, name: "Bachata", description: "", moves: [] },
       ],
       activeStyleId: styleId,
       delaySeconds: 5,

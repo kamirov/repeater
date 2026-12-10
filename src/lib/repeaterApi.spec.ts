@@ -28,7 +28,7 @@ describe("createRepeaterApi", () => {
     await api.getState("secret");
     await api.importState("secret", state);
     await api.createStyle("secret", { id: styleId, name: "Salsa" });
-    await api.updateStyle("secret", styleId, "Salsa on 2");
+    await api.updateStyle("secret", styleId, { name: "Salsa on 2", description: "Cuban-style footwork" });
     await api.deleteStyle("secret", styleId);
     await api.createMove("secret", styleId, moveId);
     await api.updateMove("secret", styleId, { id: moveId, name: "CBL", referenceUrl: "", description: "", isCombo: true });

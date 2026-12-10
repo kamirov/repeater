@@ -20,7 +20,7 @@ export function EmptyOnboarding({ onCreate }: { onCreate: (name: string) => void
         <p className="mx-auto mt-6 max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
           Collect the moves you are working on, arrange them your way, and let Repeater call the next one while you stay in motion.
         </p>
-        <StyleDialog mode="create" onSubmit={onCreate}>
+        <StyleDialog mode="create" onSubmit={({ name }) => onCreate(name)}>
           <Button size="lg" className="mt-9" aria-label="Create your first style">
             Create your first style <ArrowRight />
           </Button>

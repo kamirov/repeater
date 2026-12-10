@@ -9,8 +9,12 @@ export type Move = {
 export type DanceStyle = {
   id: string;
   name: string;
+  /** Optional free-form notes shown under the style name; empty when absent. */
+  description: string;
   moves: Move[];
 };
+
+export type StyleDetails = Pick<DanceStyle, "name" | "description">;
 
 export type RepeaterDataV1 = {
   version: 1;
