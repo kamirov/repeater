@@ -65,7 +65,7 @@ pnpm db:generate
 pnpm db:migrate
 ```
 
-Runtime requests use the pooled Neon URL; migrations prefer the unpooled URL.
+Runtime requests use the pooled Neon URL; migrations prefer the unpooled URL. Commit the generated migration: production deployments apply it automatically (see below).
 
 ## Quality checks
 
@@ -78,14 +78,18 @@ pnpm build
 
 ## Deploying to Vercel
 
-The repository includes a Vite deployment configuration and root `api/` Vercel Functions. Add `DATABASE_URL` and `REPEATER_SECRET_WORD` to the Vercel project before deploying. `DATABASE_URL_UNPOOLED` is only needed in an environment that applies migrations.
+The repository includes a Vite deployment configuration and root `api/` Vercel Functions. Add `DATABASE_URL` and `REPEATER_SECRET_WORD` to the Vercel project before deploying, and add `DATABASE_URL_UNPOOLED` to the Production environment so the build can apply migrations.
 
 ```bash
 pnpm dlx vercel
 pnpm dlx vercel --prod
 ```
 
-Apply migrations as an explicit release step; application startup does not run schema migrations automatically.
+### Database migrations on deploy
+
+Vercel runs `pnpm build:vercel` (`scripts/vercel-build.mjs`) as the build command. For production deployments it runs `pnpm db:migrate` first and only then `pnpm build`, so pending migrations in `drizzle/` are applied before the new code goes live. If a migration fails, or no database URL is available to the build, the build fails and the previous deployment stays live. Preview and local builds skip migrations so unmerged branches never change the production schema.
+
+Migrations are applied just before the new deployment is promoted, so the previous deployment briefly runs against the new schema. Additive changes (new tables, nullable or defaulted columns) are safe; split destructive changes such as dropping or renaming a column across two deployments.
 
 ## Browser storage
 

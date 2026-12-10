@@ -10,6 +10,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:vercel": "node scripts/vercel-build.mjs",
     "preview": "vite preview",
     "lint": "eslint .",
     "test": "vitest run",
