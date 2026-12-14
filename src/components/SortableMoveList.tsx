@@ -121,16 +121,17 @@ export function SortableMoveList({
   ];
 
   // Prefer a move under the pointer over its section's drop area, so drops land between cards.
+  // Only empty sections stay targetable by proximity (keyboard dragging), since their cards can't be hit.
+  const emptySectionDropIds = new Set(
+    sections.filter((section) => section.moves.length === 0).map((section) => SECTION_DROP_IDS[section.key]),
+  );
   const collisionDetection: CollisionDetection = (args) => {
     const isSection = (id: string | number) => sectionOfDropId(String(id)) !== null;
     const hits = pointerWithin(args);
     const moveHits = hits.filter((hit) => !isSection(hit.id));
     if (moveHits.length) return moveHits;
     if (hits.length) return hits;
-    const nearest = closestCenter(args);
-    return nearest.filter((hit) => !isSection(hit.id)).length
-      ? nearest.filter((hit) => !isSection(hit.id))
-      : nearest;
+    return closestCenter(args).filter((hit) => !isSection(hit.id) || emptySectionDropIds.has(String(hit.id)));
   };
 
   const handleDragEnd = ({ active, over }: DragEndEvent) => {
