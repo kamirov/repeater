@@ -19,7 +19,7 @@ type MoveWorkspaceProps = {
   onExpandedChange: (moveId: string, expanded: boolean) => void;
   onChangeMove: (move: Move) => void;
   onDeleteMove: (moveId: string) => void;
-  onReorderMoves: (moveIds: string[]) => void;
+  onReorderMoves: (moveIds: string[], learnedMoveIds: string[]) => void;
   pendingMoveIds: Set<string>;
   moveSaveErrors: Record<string, string>;
   reordering: boolean;

@@ -46,7 +46,7 @@ export type RepeaterStoreState = RepeaterDataV1 & {
   flushMove: (styleId: string, moveId: string) => Promise<void>;
   retryMove: (styleId: string, moveId: string) => Promise<void>;
   deleteMove: (styleId: string, moveId: string) => Promise<void>;
-  reorderMoves: (styleId: string, orderedMoveIds: string[]) => Promise<void>;
+  reorderMoves: (styleId: string, orderedMoveIds: string[], learnedMoveIds?: string[]) => Promise<void>;
   setDelaySeconds: (seconds: number) => void;
   flushDelay: () => Promise<void>;
   setComboDelaySeconds: (seconds: number) => void;
@@ -297,7 +297,7 @@ export function createRepeaterStore(
       },
       addMove: async (styleId) => {
         const id = crypto.randomUUID();
-        const draft: Move = { id, name: "", referenceUrl: "", description: "", isCombo: false };
+        const draft: Move = { id, name: "", referenceUrl: "", description: "", isCombo: false, learned: false };
         set((state) => ({ styles: state.styles.map((style) => style.id === styleId ? { ...style, moves: [draft, ...style.moves] } : style), pendingMoveIds: toggleId(state.pendingMoveIds, id, true) }));
         try {
           await api.createMove(getSecret(), styleId, id);
@@ -336,16 +336,16 @@ export function createRepeaterStore(
           set((state) => ({ pendingMoveIds: toggleId(state.pendingMoveIds, moveId, false) }));
         }
       },
-      reorderMoves: async (styleId, orderedMoveIds) => {
+      reorderMoves: async (styleId, orderedMoveIds, learnedMoveIds) => {
         const previous = get().styles;
         const style = previous.find((item) => item.id === styleId);
         const byId = new Map(style?.moves.map((move) => [move.id, move]) ?? []);
         if (!style || orderedMoveIds.length !== style.moves.length || new Set(orderedMoveIds).size !== orderedMoveIds.length || orderedMoveIds.some((id) => !byId.has(id))) return;
-        set((state) => ({ styles: state.styles.map((item) => item.id === styleId ? { ...item, moves: orderedMoveIds.map((id) => byId.get(id)!) } : item), reorderingStyleIds: toggleId(state.reorderingStyleIds, styleId, true) }));
+        set((state) => ({ styles: state.styles.map((item) => item.id === styleId ? { ...item, moves: orderedMoveIds.map((id) => { const move = byId.get(id)!; return learnedMoveIds ? { ...move, learned: learnedMoveIds.includes(id) } : move; }) } : item), reorderingStyleIds: toggleId(state.reorderingStyleIds, styleId, true) }));
         try {
-          await api.reorderMoves(getSecret(), styleId, orderedMoveIds);
+          await api.reorderMoves(getSecret(), styleId, orderedMoveIds, learnedMoveIds);
         } catch (error) {
-          handleFailure(error, () => get().reorderMoves(styleId, orderedMoveIds));
+          handleFailure(error, () => get().reorderMoves(styleId, orderedMoveIds, learnedMoveIds));
           set({ styles: previous });
           throw error;
         } finally {

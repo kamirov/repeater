@@ -4,6 +4,8 @@ export type Move = {
   referenceUrl: string;
   description: string;
   isCombo: boolean;
+  /** False while the move is being learned (practised more often); true once learned. */
+  learned: boolean;
 };
 
 export type DanceStyle = {

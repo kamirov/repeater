@@ -99,7 +99,8 @@ export function createApiHandler(dependencies: Dependencies = {}) {
         return valid ? response.status(204).end() : response.status(400).json({ error: { code: "INVALID_STYLE_ORDER" } });
       }
       if (method === "PUT" && parts[0] === "styles" && parts[2] === "move-order" && parts.length === 3) {
-        const valid = await repository.reorderMoves(parts[1], moveOrderSchema.parse(bodyOf(request)).moveIds);
+        const order = moveOrderSchema.parse(bodyOf(request));
+        const valid = await repository.reorderMoves(parts[1], order.moveIds, order.learnedMoveIds);
         return valid ? response.status(204).end() : response.status(400).json({ error: { code: "INVALID_MOVE_ORDER" } });
       }
       if (parts[0] === "styles" && parts[2] === "moves") {

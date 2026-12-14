@@ -22,6 +22,13 @@
       "when": 1796860725496,
       "tag": "0002_style_description",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797000000000,
+      "tag": "0003_move_learned",
+      "breakpoints": true
     }
   ]
 }

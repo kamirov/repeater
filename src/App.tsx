@@ -178,7 +178,7 @@ function Studio({ store }: { store: StoreApi<RepeaterStoreState> }) {
               reordering={state.reorderingStyleIds.has(activeStyle.id)}
               onFlushMove={(moveId) => state.flushMove(activeStyle.id, moveId)}
               onRetryMove={(moveId) => state.retryMove(activeStyle.id, moveId)}
-              onReorderMoves={(moveIds) => void state.reorderMoves(activeStyle.id, moveIds).catch(() => toast.error("The previous move order was restored."))}
+              onReorderMoves={(moveIds, learnedMoveIds) => void state.reorderMoves(activeStyle.id, moveIds, learnedMoveIds).catch(() => toast.error("The previous move order was restored."))}
             />
           </main>
         )}

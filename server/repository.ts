@@ -18,9 +18,9 @@ export interface RepeaterRepository {
   updateStyle(styleId: string, patch: StylePatch): Promise<DanceStyle | null>;
   deleteStyle(styleId: string): Promise<{ activeStyleId: string | null } | null>;
   createMove(styleId: string, moveId: string): Promise<Move | null>;
-  updateMove(styleId: string, moveId: string, patch: Omit<Move, "id">): Promise<Move | null>;
+  updateMove(styleId: string, moveId: string, patch: Omit<Move, "id" | "learned">): Promise<Move | null>;
   deleteMove(styleId: string, moveId: string): Promise<boolean>;
-  reorderMoves(styleId: string, moveIds: string[]): Promise<boolean>;
+  reorderMoves(styleId: string, moveIds: string[], learnedMoveIds?: string[]): Promise<boolean>;
   reorderStyles(styleIds: string[]): Promise<boolean>;
   updateSettings(patch: SettingsPatch): Promise<Pick<RepeaterDataV1, "activeStyleId" | "delaySeconds" | "comboDelaySeconds"> | null>;
 }
@@ -51,6 +51,7 @@ export function createDatabaseRepository(databaseUrl = process.env.DATABASE_URL)
         referenceUrl: move.referenceUrl,
         description: move.description,
         isCombo: move.isCombo,
+        learned: move.learned,
       });
       movesByStyle.set(move.styleId, current);
     }
@@ -125,12 +126,13 @@ export function createDatabaseRepository(databaseUrl = process.env.DATABASE_URL)
         id: updated.id,
         name: updated.name,
         description: updated.description,
-        moves: styleMoves.map(({ id, name: moveName, referenceUrl, description, isCombo }) => ({
+        moves: styleMoves.map(({ id, name: moveName, referenceUrl, description, isCombo, learned }) => ({
           id,
           name: moveName,
           referenceUrl,
           description,
           isCombo,
+          learned,
         })),
       };
     },
@@ -160,7 +162,7 @@ export function createDatabaseRepository(databaseUrl = process.env.DATABASE_URL)
         const [existing] = await tx.select().from(moves).where(eq(moves.id, moveId)).limit(1);
         if (existing) {
           return existing.styleId === styleId
-            ? { id: existing.id, name: existing.name, referenceUrl: existing.referenceUrl, description: existing.description, isCombo: existing.isCombo }
+            ? { id: existing.id, name: existing.name, referenceUrl: existing.referenceUrl, description: existing.description, isCombo: existing.isCombo, learned: existing.learned }
             : null;
         }
         const existingMoves = await tx
@@ -175,7 +177,7 @@ export function createDatabaseRepository(databaseUrl = process.env.DATABASE_URL)
         for (const [index, move] of existingMoves.entries()) {
           await tx.update(moves).set({ position: index + 1, updatedAt: new Date() }).where(eq(moves.id, move.id));
         }
-        return { id: created.id, name: created.name, referenceUrl: created.referenceUrl, description: created.description, isCombo: created.isCombo };
+        return { id: created.id, name: created.name, referenceUrl: created.referenceUrl, description: created.description, isCombo: created.isCombo, learned: created.learned };
       });
     },
     async updateMove(styleId, moveId, patch) {
@@ -185,7 +187,7 @@ export function createDatabaseRepository(databaseUrl = process.env.DATABASE_URL)
         .where(and(eq(moves.id, moveId), eq(moves.styleId, styleId)))
         .returning();
       return updated
-        ? { id: updated.id, name: updated.name, referenceUrl: updated.referenceUrl, description: updated.description, isCombo: updated.isCombo }
+        ? { id: updated.id, name: updated.name, referenceUrl: updated.referenceUrl, description: updated.description, isCombo: updated.isCombo, learned: updated.learned }
         : null;
     },
     async deleteMove(styleId, moveId) {
@@ -199,7 +201,7 @@ export function createDatabaseRepository(databaseUrl = process.env.DATABASE_URL)
         return true;
       });
     },
-    async reorderMoves(styleId, moveIds) {
+    async reorderMoves(styleId, moveIds, learnedMoveIds) {
       return db.transaction(async (tx) => {
         const existing = await tx.select({ id: moves.id }).from(moves).where(eq(moves.styleId, styleId));
         if (
@@ -207,11 +209,16 @@ export function createDatabaseRepository(databaseUrl = process.env.DATABASE_URL)
           new Set(moveIds).size !== moveIds.length ||
           moveIds.some((id) => !existing.some((move) => move.id === id))
         ) return false;
+        if (learnedMoveIds && learnedMoveIds.some((id) => !moveIds.includes(id))) return false;
+        const learned = learnedMoveIds ? new Set(learnedMoveIds) : null;
         for (const [index, id] of moveIds.entries()) {
           await tx.update(moves).set({ position: -index - 1 }).where(eq(moves.id, id));
         }
         for (const [position, id] of moveIds.entries()) {
-          await tx.update(moves).set({ position, updatedAt: new Date() }).where(eq(moves.id, id));
+          await tx
+            .update(moves)
+            .set({ position, ...(learned ? { learned: learned.has(id) } : {}), updatedAt: new Date() })
+            .where(eq(moves.id, id));
         }
         return true;
       });

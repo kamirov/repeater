@@ -12,7 +12,7 @@ const salsa: DanceStyle = {
   name: "Salsa",
   description: "",
   moves: [
-    { id: "move-1", name: "Inside turn", referenceUrl: "", description: "", isCombo: false },
+    { id: "move-1", name: "Inside turn", referenceUrl: "", description: "", isCombo: false, learned: false },
   ],
 };
 

@@ -6,6 +6,7 @@ export const moveSchema = z.object({
   referenceUrl: z.string(),
   description: z.string(),
   isCombo: z.boolean().default(false),
+  learned: z.boolean().default(false),
 });
 
 export const danceStyleSchema = z.object({
@@ -43,7 +44,9 @@ export const updateMoveSchema = z
   .object({ name: z.string(), referenceUrl: z.string(), description: z.string(), isCombo: z.boolean() })
   .strict();
 export const styleOrderSchema = z.object({ styleIds: z.array(z.uuid()) }).strict();
-export const moveOrderSchema = z.object({ moveIds: z.array(z.uuid()) }).strict();
+export const moveOrderSchema = z
+  .object({ moveIds: z.array(z.uuid()), learnedMoveIds: z.array(z.uuid()).optional() })
+  .strict();
 export const settingsPatchSchema = z
   .object({
     activeStyleId: z.uuid().nullable().optional(),

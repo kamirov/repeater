@@ -18,7 +18,7 @@ function fakeApi(state: RepeaterDataV1 = empty): RepeaterApi {
     createStyle: vi.fn().mockImplementation(async (_secret, style) => ({ ...style, moves: [] })),
     updateStyle: vi.fn().mockImplementation(async (_secret, id, details) => ({ id, ...details, moves: [] })),
     deleteStyle: vi.fn().mockResolvedValue({ activeStyleId: null }),
-    createMove: vi.fn().mockImplementation(async (_secret, _styleId, id) => ({ id, name: "", referenceUrl: "", description: "", isCombo: false })),
+    createMove: vi.fn().mockImplementation(async (_secret, _styleId, id) => ({ id, name: "", referenceUrl: "", description: "", isCombo: false, learned: false })),
     updateMove: vi.fn().mockImplementation(async (_secret, _styleId, move) => move),
     deleteMove: vi.fn().mockResolvedValue(undefined),
     reorderMoves: vi.fn().mockResolvedValue(undefined),
@@ -81,7 +81,7 @@ describe("createRepeaterStore", () => {
     const store = createRepeaterStore(localStorage, api);
 
     await store.getState().submitSecret("secret");
-    expect(store.getState().legacyImport).toMatchObject({ comboDelaySeconds: 8, styles: [{ moves: [{ isCombo: false }] }] });
+    expect(store.getState().legacyImport).toMatchObject({ comboDelaySeconds: 8, styles: [{ moves: [{ isCombo: false, learned: false }] }] });
     await store.getState().importLegacyData();
 
     expect(api.importState).toHaveBeenCalledWith("secret", expect.objectContaining({ comboDelaySeconds: 8 }));
@@ -113,8 +113,8 @@ describe("createRepeaterStore", () => {
         name: "Salsa",
         description: "",
         moves: [
-          { id: moveId, name: "One", referenceUrl: "", description: "", isCombo: false },
-          { id: moveTwoId, name: "Two", referenceUrl: "", description: "", isCombo: true },
+          { id: moveId, name: "One", referenceUrl: "", description: "", isCombo: false, learned: false },
+          { id: moveTwoId, name: "Two", referenceUrl: "", description: "", isCombo: true, learned: false },
         ],
       }],
       activeStyleId: styleId,
@@ -135,7 +135,7 @@ describe("createRepeaterStore", () => {
     vi.useFakeTimers();
     const state: RepeaterDataV1 = {
       version: 1,
-      styles: [{ id: styleId, name: "Salsa", description: "", moves: [{ id: moveId, name: "", referenceUrl: "", description: "", isCombo: false }] }],
+      styles: [{ id: styleId, name: "Salsa", description: "", moves: [{ id: moveId, name: "", referenceUrl: "", description: "", isCombo: false, learned: false }] }],
       activeStyleId: styleId,
       delaySeconds: 5,
       comboDelaySeconds: 8,
@@ -156,10 +156,30 @@ describe("createRepeaterStore", () => {
     expect(api.updateMove).toHaveBeenCalledTimes(1);
     expect(api.updateMove).toHaveBeenCalledWith("secret", styleId, expect.objectContaining({ name: "Cross-body lead" }));
     expect(store.getState().pendingMoveIds.has(moveId)).toBe(true);
-    resolveUpdate?.({ id: moveId, name: "Cross-body lead", referenceUrl: "", description: "", isCombo: false });
+    resolveUpdate?.({ id: moveId, name: "Cross-body lead", referenceUrl: "", description: "", isCombo: false, learned: false });
     await vi.advanceTimersByTimeAsync(0);
     expect(store.getState().pendingMoveIds.has(moveId)).toBe(false);
     vi.useRealTimers();
+  });
+
+  it("moves a move between learning and learned optimistically", async () => {
+    const api = fakeApi({
+      version: 1,
+      styles: [{ id: styleId, name: "Salsa", description: "", moves: [
+        { id: moveId, name: "One", referenceUrl: "", description: "", isCombo: false, learned: false },
+        { id: moveTwoId, name: "Two", referenceUrl: "", description: "", isCombo: false, learned: false },
+      ] }],
+      activeStyleId: styleId,
+      delaySeconds: 5,
+      comboDelaySeconds: 5,
+    });
+    const store = createRepeaterStore(localStorage, api);
+    await store.getState().submitSecret("secret");
+
+    await store.getState().reorderMoves(styleId, [moveTwoId, moveId], [moveId]);
+
+    expect(api.reorderMoves).toHaveBeenCalledWith("secret", styleId, [moveTwoId, moveId], [moveId]);
+    expect(store.getState().styles[0].moves.map((move) => [move.id, move.learned])).toEqual([[moveTwoId, false], [moveId, true]]);
   });
 
   it("persists rename, selection, ordering, deletion, and delay settings", async () => {
@@ -167,8 +187,8 @@ describe("createRepeaterStore", () => {
       version: 1,
       styles: [
         { id: styleId, name: "Salsa", description: "", moves: [
-          { id: moveId, name: "One", referenceUrl: "", description: "", isCombo: false },
-          { id: moveTwoId, name: "Two", referenceUrl: "", description: "", isCombo: true },
+          { id: moveId, name: "One", referenceUrl: "", description: "", isCombo: false, learned: false },
+          { id: moveTwoId, name: "Two", referenceUrl: "", description: "", isCombo: true, learned: false },
         ] },
         { id: styleTwoId, name: "Bachata", description: "", moves: [] },
       ],
@@ -196,7 +216,7 @@ describe("createRepeaterStore", () => {
     expect(api.reorderStyles).toHaveBeenCalledWith("secret", [styleTwoId, styleId]);
     expect(api.updateStyle).toHaveBeenCalledWith("secret", styleId, { name: "Salsa on 2", description: "Cuban-style footwork" });
     expect(api.updateSettings).toHaveBeenCalledWith("secret", { activeStyleId: styleTwoId });
-    expect(api.reorderMoves).toHaveBeenCalledWith("secret", styleId, [moveTwoId, moveId]);
+    expect(api.reorderMoves).toHaveBeenCalledWith("secret", styleId, [moveTwoId, moveId], undefined);
     expect(api.deleteMove).toHaveBeenCalledWith("secret", styleId, moveId);
     expect(api.updateSettings).toHaveBeenCalledWith("secret", { delaySeconds: 12 });
     expect(api.updateSettings).toHaveBeenCalledWith("secret", { comboDelaySeconds: 20 });
@@ -206,7 +226,7 @@ describe("createRepeaterStore", () => {
   it("rolls back a failed destructive mutation and retains failed move edits", async () => {
     const state: RepeaterDataV1 = {
       version: 1,
-      styles: [{ id: styleId, name: "Salsa", description: "", moves: [{ id: moveId, name: "Old", referenceUrl: "", description: "", isCombo: false }] }],
+      styles: [{ id: styleId, name: "Salsa", description: "", moves: [{ id: moveId, name: "Old", referenceUrl: "", description: "", isCombo: false, learned: false }] }],
       activeStyleId: styleId,
       delaySeconds: 5,
       comboDelaySeconds: 8,
