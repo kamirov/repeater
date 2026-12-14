@@ -3,12 +3,13 @@ import { describe, expect, it } from "vitest";
 import { getMovePracticeChances, selectRandomMove } from "@/lib/randomMove";
 import type { Move } from "@/types/repeater";
 
-const move = (id: string, name: string): Move => ({
+const move = (id: string, name: string, learned = false): Move => ({
   id,
   name,
   referenceUrl: "",
   description: "",
   isCombo: false,
+  learned,
 });
 
 describe("selectRandomMove", () => {
@@ -73,5 +74,42 @@ describe("selectRandomMove", () => {
 
     expect(selectRandomMove(moves, "a", () => 0)?.id).toBe("b");
     expect(selectRandomMove(moves, "a", () => 0.99)?.id).toBe("c");
+  });
+
+  it("weights moves being learned three times heavier than learned moves", () => {
+    const moves = [move("a", "Alpha"), move("b", "Beta", true)];
+
+    expect(getMovePracticeChances(moves)).toEqual(
+      new Map([
+        ["a", 75],
+        ["b", 25],
+      ]),
+    );
+  });
+
+  it("applies list-order weighting within each section", () => {
+    const moves = [
+      move("a", "Alpha"),
+      move("b", "Beta"),
+      move("c", "Gamma", true),
+      move("d", "Delta", true),
+    ];
+
+    expect(getMovePracticeChances(moves)).toEqual(
+      new Map([
+        ["a", 45],
+        ["b", 30],
+        ["c", 15],
+        ["d", 10],
+      ]),
+    );
+  });
+
+  it("selects learning moves more often at the weighted boundaries", () => {
+    const moves = [move("a", "Alpha", true), move("b", "Beta")];
+
+    expect(selectRandomMove(moves, null, () => 0)?.id).toBe("a");
+    expect(selectRandomMove(moves, null, () => 0.24)?.id).toBe("a");
+    expect(selectRandomMove(moves, null, () => 0.26)?.id).toBe("b");
   });
 });

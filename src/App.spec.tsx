@@ -64,8 +64,8 @@ describe("RepeaterApp startup", () => {
         name: "Salsa",
         description: "",
         moves: [
-          { id: "move-one", name: "One", referenceUrl: "", description: "", isCombo: false },
-          { id: "move-two", name: "Two", referenceUrl: "", description: "", isCombo: true },
+          { id: "move-one", name: "One", referenceUrl: "", description: "", isCombo: false, learned: false },
+          { id: "move-two", name: "Two", referenceUrl: "", description: "", isCombo: true, learned: false },
         ],
       }],
       activeStyleId: "00000000-0000-4000-8000-000000000001",

@@ -171,7 +171,21 @@ describe("Repeater API", () => {
     await handler(request("PUT", ["styles", styleId, "move-order"], { moveIds: [moveId] }, "correct"), res as unknown as VercelResponse);
 
     expect(res.statusCode).toBe(204);
-    expect(repo.reorderMoves).toHaveBeenCalledWith(styleId, [moveId]);
+    expect(repo.reorderMoves).toHaveBeenCalledWith(styleId, [moveId], undefined);
+  });
+
+  it("passes the learned move ids through with move ordering", async () => {
+    const repo = repository();
+    vi.mocked(repo.reorderMoves).mockResolvedValue(true);
+    const handler = createApiHandler({ repository: repo, secret: "correct" });
+    const res = response();
+    const styleId = "00000000-0000-4000-8000-000000000001";
+    const moveId = "00000000-0000-4000-8000-000000000101";
+
+    await handler(request("PUT", ["styles", styleId, "move-order"], { moveIds: [moveId], learnedMoveIds: [moveId] }, "correct"), res as unknown as VercelResponse);
+
+    expect(res.statusCode).toBe(204);
+    expect(repo.reorderMoves).toHaveBeenCalledWith(styleId, [moveId], [moveId]);
   });
 
   it("validates and dispatches complete style ordering", async () => {

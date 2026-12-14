@@ -13,6 +13,7 @@ const move: Move = {
   referenceUrl: "https://example.com",
   description: "Clear the slot before leading across.",
   isCombo: false,
+  learned: false,
 };
 
 describe("MoveCard", () => {

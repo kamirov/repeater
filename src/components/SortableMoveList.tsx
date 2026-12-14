@@ -4,8 +4,11 @@ import {
   PointerSensor,
   TouchSensor,
   closestCenter,
+  pointerWithin,
+  useDroppable,
   useSensor,
   useSensors,
+  type CollisionDetection,
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
@@ -17,11 +20,12 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { GripVertical } from "lucide-react";
+import { BookOpen, GraduationCap, GripVertical } from "lucide-react";
 
 import { MoveCard } from "@/components/MoveCard";
 import { Button } from "@/components/ui/button";
 import { getMovePracticeChances } from "@/lib/randomMove";
+import { cn } from "@/lib/utils";
 import type { Move } from "@/types/repeater";
 
 type SortableMoveListProps = {
@@ -31,7 +35,8 @@ type SortableMoveListProps = {
   onExpandedChange: (moveId: string, expanded: boolean) => void;
   onChange: (move: Move) => void;
   onDelete: (moveId: string) => void;
-  onReorder: (orderedMoveIds: string[]) => void;
+  /** Receives the full order (learning moves first) and which of those ids are learned. */
+  onReorder: (orderedMoveIds: string[], learnedMoveIds: string[]) => void;
   pendingMoveIds?: Set<string>;
   moveSaveErrors?: Record<string, string>;
   reordering?: boolean;
@@ -46,7 +51,50 @@ export function getReorderedMoveIds(ids: string[], activeId: string, overId: str
   return arrayMove(ids, oldIndex, newIndex);
 }
 
-/** Provides pointer, touch, and keyboard sorting for the active style's moves. */
+type MoveSection = "learning" | "learned";
+
+const SECTION_DROP_IDS: Record<MoveSection, string> = {
+  learning: "section:learning",
+  learned: "section:learned",
+};
+
+const sectionOfDropId = (id: string): MoveSection | null =>
+  id === SECTION_DROP_IDS.learning ? "learning" : id === SECTION_DROP_IDS.learned ? "learned" : null;
+
+/**
+ * Applies a drop to the two lists. `overId` is either another move or a section's drop area.
+ * Returns null when nothing changes. The order always lists learning moves before learned ones.
+ */
+export function getMoveDrop(
+  moves: Pick<Move, "id" | "learned">[],
+  activeId: string,
+  overId: string,
+): { orderedMoveIds: string[]; learnedMoveIds: string[] } | null {
+  const active = moves.find((move) => move.id === activeId);
+  if (!active) return null;
+  const lists: Record<MoveSection, string[]> = {
+    learning: moves.filter((move) => !move.learned).map((move) => move.id),
+    learned: moves.filter((move) => move.learned).map((move) => move.id),
+  };
+  const from: MoveSection = active.learned ? "learned" : "learning";
+  const overMove = moves.find((move) => move.id === overId);
+  const to = sectionOfDropId(overId) ?? (overMove ? (overMove.learned ? "learned" : "learning") : null);
+  if (!to) return null;
+
+  if (from === to) {
+    if (!overMove) return null;
+    const next = getReorderedMoveIds(lists[to], activeId, overId);
+    if (next === lists[to]) return null;
+    lists[to] = next;
+  } else {
+    lists[from] = lists[from].filter((id) => id !== activeId);
+    const insertAt = overMove ? lists[to].indexOf(overId) : lists[to].length;
+    lists[to].splice(insertAt, 0, activeId);
+  }
+  return { orderedMoveIds: [...lists.learning, ...lists.learned], learnedMoveIds: lists.learned };
+}
+
+/** Provides pointer, touch, and keyboard sorting for the active style's moves, split into learning and learned lists. */
 export function SortableMoveList({
   moves,
   expandedMoveId,
@@ -66,12 +114,29 @@ export function SortableMoveList({
     useSensor(TouchSensor, { activationConstraint: { delay: 150, tolerance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
-  const ids = moves.map((move) => move.id);
   const practiceChances = getMovePracticeChances(moves);
+  const sections: { key: MoveSection; moves: Move[] }[] = [
+    { key: "learning", moves: moves.filter((move) => !move.learned) },
+    { key: "learned", moves: moves.filter((move) => move.learned) },
+  ];
+
+  // Prefer a move under the pointer over its section's drop area, so drops land between cards.
+  const collisionDetection: CollisionDetection = (args) => {
+    const isSection = (id: string | number) => sectionOfDropId(String(id)) !== null;
+    const hits = pointerWithin(args);
+    const moveHits = hits.filter((hit) => !isSection(hit.id));
+    if (moveHits.length) return moveHits;
+    if (hits.length) return hits;
+    const nearest = closestCenter(args);
+    return nearest.filter((hit) => !isSection(hit.id)).length
+      ? nearest.filter((hit) => !isSection(hit.id))
+      : nearest;
+  };
 
   const handleDragEnd = ({ active, over }: DragEndEvent) => {
     if (!over) return;
-    onReorder(getReorderedMoveIds(ids, String(active.id), String(over.id)));
+    const drop = getMoveDrop(moves, String(active.id), String(over.id));
+    if (drop) onReorder(drop.orderedMoveIds, drop.learnedMoveIds);
   };
 
   const handleDragStart = ({ active }: DragStartEvent) => {
@@ -81,32 +146,78 @@ export function SortableMoveList({
   return (
     <DndContext
       sensors={sensors}
-      collisionDetection={closestCenter}
+      collisionDetection={collisionDetection}
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}
     >
-      <SortableContext items={ids} strategy={verticalListSortingStrategy}>
-        <div className="space-y-3" aria-label="Moves">
-          {moves.map((move) => (
-            <SortableMove
-              key={move.id}
-              move={move}
-              expanded={expandedMoveId === move.id}
-              active={move.id === activeMoveId}
-              onExpandedChange={(expanded) => onExpandedChange(move.id, expanded)}
-              onChange={onChange}
-              onDelete={() => onDelete(move.id)}
-              practiceChance={practiceChances.get(move.id) ?? 0}
-              saving={pendingMoveIds.has(move.id)}
-              saveError={moveSaveErrors[move.id]}
-              disabled={reordering}
-              onFlush={() => void onFlush?.(move.id)}
-              onRetry={() => void onRetry?.(move.id)}
-            />
-          ))}
-        </div>
-      </SortableContext>
+      <div className="space-y-8">
+        {sections.map((section) => (
+          <MoveSectionList key={section.key} section={section.key} count={section.moves.length}>
+            <SortableContext items={section.moves.map((move) => move.id)} strategy={verticalListSortingStrategy}>
+              {section.moves.map((move) => (
+                <SortableMove
+                  key={move.id}
+                  move={move}
+                  expanded={expandedMoveId === move.id}
+                  active={move.id === activeMoveId}
+                  onExpandedChange={(expanded) => onExpandedChange(move.id, expanded)}
+                  onChange={onChange}
+                  onDelete={() => onDelete(move.id)}
+                  practiceChance={practiceChances.get(move.id) ?? 0}
+                  saving={pendingMoveIds.has(move.id)}
+                  saveError={moveSaveErrors[move.id]}
+                  disabled={reordering}
+                  onFlush={() => void onFlush?.(move.id)}
+                  onRetry={() => void onRetry?.(move.id)}
+                />
+              ))}
+            </SortableContext>
+          </MoveSectionList>
+        ))}
+      </div>
     </DndContext>
+  );
+}
+
+const SECTION_COPY: Record<MoveSection, { title: string; hint: string; empty: string; Icon: typeof BookOpen }> = {
+  learning: {
+    title: "Learning",
+    hint: "Practised more often",
+    empty: "Drag a move here to practise it more often.",
+    Icon: BookOpen,
+  },
+  learned: {
+    title: "Learned",
+    hint: "Practised less often",
+    empty: "Drag a move here once you have it down.",
+    Icon: GraduationCap,
+  },
+};
+
+function MoveSectionList({ section, count, children }: { section: MoveSection; count: number; children: React.ReactNode }) {
+  const { setNodeRef, isOver } = useDroppable({ id: SECTION_DROP_IDS[section] });
+  const { title, hint, empty, Icon } = SECTION_COPY[section];
+  const headingId = `moves-${section}-heading`;
+
+  return (
+    <section aria-labelledby={headingId}>
+      <div className="mb-4 flex items-center gap-3 border-b border-border pb-2">
+        <Icon aria-hidden className="size-4 shrink-0 text-primary" />
+        <h2 id={headingId} className="font-display text-xl font-medium tracking-tight">{title}</h2>
+        <span className="text-xs text-muted-foreground">{count}</span>
+        <span className="ml-auto text-xs text-muted-foreground">{hint}</span>
+      </div>
+      <div
+        ref={setNodeRef}
+        className={cn("space-y-3 rounded-xl", count === 0 && "min-h-16", isOver && "bg-primary/5")}
+        aria-label={`${title} moves`}
+      >
+        {children}
+        {count === 0 ? (
+          <p className="rounded-xl border border-dashed px-4 py-5 text-center text-sm text-muted-foreground">{empty}</p>
+        ) : null}
+      </div>
+    </section>
   );
 }
 

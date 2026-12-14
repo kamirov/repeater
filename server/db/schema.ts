@@ -34,6 +34,7 @@ export const moves = pgTable(
     referenceUrl: text("reference_url").notNull().default(""),
     description: text("description").notNull().default(""),
     isCombo: boolean("is_combo").notNull().default(false),
+    learned: boolean("learned").notNull().default(false),
     position: integer("position").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),

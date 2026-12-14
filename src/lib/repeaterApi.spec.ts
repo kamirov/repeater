@@ -31,7 +31,7 @@ describe("createRepeaterApi", () => {
     await api.updateStyle("secret", styleId, { name: "Salsa on 2", description: "Cuban-style footwork" });
     await api.deleteStyle("secret", styleId);
     await api.createMove("secret", styleId, moveId);
-    await api.updateMove("secret", styleId, { id: moveId, name: "CBL", referenceUrl: "", description: "", isCombo: true });
+    await api.updateMove("secret", styleId, { id: moveId, name: "CBL", referenceUrl: "", description: "", isCombo: true, learned: false });
     await api.deleteMove("secret", styleId, moveId);
     await api.reorderMoves("secret", styleId, [moveId]);
     await api.updateSettings("secret", { delaySeconds: 8, comboDelaySeconds: 12 });

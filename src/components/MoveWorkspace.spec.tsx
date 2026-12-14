@@ -10,7 +10,7 @@ const style = {
   id: "00000000-0000-4000-8000-000000000001",
   name: "Salsa",
   description: "",
-  moves: [{ id: "00000000-0000-4000-8000-000000000101", name: "Cross-body lead", referenceUrl: "", description: "Keep the slot.", isCombo: false }],
+  moves: [{ id: "00000000-0000-4000-8000-000000000101", name: "Cross-body lead", referenceUrl: "", description: "Keep the slot.", isCombo: false, learned: false }],
 };
 
 const practice: PracticeLoopProps = {
@@ -33,6 +33,42 @@ const activePractice: PracticeLoopProps = {
 };
 
 describe("MoveWorkspace", () => {
+  it("splits moves into Learning and Learned sections", () => {
+    const learnedStyle = {
+      ...style,
+      moves: [
+        { ...style.moves[0], id: "00000000-0000-4000-8000-000000000102", name: "Inside turn", learned: false },
+        { ...style.moves[0], id: "00000000-0000-4000-8000-000000000103", name: "Cuban break", learned: true },
+      ],
+    };
+    render(
+      <TooltipProvider><MoveWorkspace
+        style={learnedStyle}
+        practice={practice}
+        currentMove={null}
+        progress={null}
+        expandedMoveId={null}
+        onAddMove={vi.fn()}
+        onExpandedChange={vi.fn()}
+        onChangeMove={vi.fn()}
+        onDeleteMove={vi.fn()}
+        onReorderMoves={vi.fn()}
+        pendingMoveIds={new Set()}
+        moveSaveErrors={{}}
+        reordering={false}
+        onFlushMove={vi.fn()}
+        onRetryMove={vi.fn()}
+      /></TooltipProvider>,
+    );
+
+    const learning = screen.getByRole("region", { name: "Learning" });
+    const learned = screen.getByRole("region", { name: "Learned" });
+    expect(learning).toHaveTextContent("Inside turn");
+    expect(learning).not.toHaveTextContent("Cuban break");
+    expect(learned).toHaveTextContent("Cuban break");
+    expect(learned).not.toHaveTextContent("Inside turn");
+  });
+
   it("renders a pending move and exposes its editor callbacks", async () => {
     const user = userEvent.setup();
     const onExpandedChange = vi.fn();

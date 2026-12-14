@@ -11,6 +11,7 @@ const alpha: Move = {
   referenceUrl: "",
   description: "",
   isCombo: false,
+  learned: false,
 };
 const beta: Move = {
   id: "beta",
@@ -18,6 +19,7 @@ const beta: Move = {
   referenceUrl: "",
   description: "",
   isCombo: true,
+  learned: false,
 };
 
 function deferred() {
