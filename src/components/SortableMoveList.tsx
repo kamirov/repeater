@@ -1,5 +1,6 @@
 import {
   DndContext,
+  DragOverlay,
   KeyboardSensor,
   PointerSensor,
   TouchSensor,
@@ -21,6 +22,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { BookOpen, GraduationCap, GripVertical } from "lucide-react";
+import { useState } from "react";
 
 import { MoveCard } from "@/components/MoveCard";
 import { Button } from "@/components/ui/button";
@@ -114,6 +116,8 @@ export function SortableMoveList({
     useSensor(TouchSensor, { activationConstraint: { delay: 150, tolerance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const draggingMove = moves.find((move) => move.id === draggingId) ?? null;
   const practiceChances = getMovePracticeChances(moves);
   const sections: { key: MoveSection; moves: Move[] }[] = [
     { key: "learning", moves: moves.filter((move) => !move.learned) },
@@ -135,12 +139,14 @@ export function SortableMoveList({
   };
 
   const handleDragEnd = ({ active, over }: DragEndEvent) => {
+    setDraggingId(null);
     if (!over) return;
     const drop = getMoveDrop(moves, String(active.id), String(over.id));
     if (drop) onReorder(drop.orderedMoveIds, drop.learnedMoveIds);
   };
 
   const handleDragStart = ({ active }: DragStartEvent) => {
+    setDraggingId(String(active.id));
     onExpandedChange(String(active.id), false);
   };
 
@@ -150,6 +156,7 @@ export function SortableMoveList({
       collisionDetection={collisionDetection}
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}
+      onDragCancel={() => setDraggingId(null)}
     >
       <div className="space-y-8">
         {sections.map((section) => (
@@ -176,6 +183,22 @@ export function SortableMoveList({
           </MoveSectionList>
         ))}
       </div>
+      {/* The overlay floats above both sections so the card stays visible while crossing between them. */}
+      <DragOverlay>
+        {draggingMove ? (
+          <div className="cursor-grabbing opacity-90 shadow-lg">
+            <MoveCard
+              move={draggingMove}
+              expanded={false}
+              onExpandedChange={() => undefined}
+              onChange={() => undefined}
+              onDelete={() => undefined}
+              practiceChance={practiceChances.get(draggingMove.id) ?? 0}
+              dragHandle={<GripVertical aria-hidden className="mx-2 size-4" />}
+            />
+          </div>
+        ) : null}
+      </DragOverlay>
     </DndContext>
   );
 }
@@ -254,8 +277,8 @@ function SortableMove({
   return (
     <div
       ref={setNodeRef}
-      className={isDragging ? "relative z-20 opacity-70" : undefined}
-      style={{ transform: CSS.Transform.toString(transform), transition }}
+      className={isDragging ? "opacity-30" : undefined}
+      style={{ transform: isDragging ? undefined : CSS.Transform.toString(transform), transition }}
     >
       <MoveCard
         move={move}
