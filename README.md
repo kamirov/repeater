@@ -97,7 +97,7 @@ Migrations are applied just before the new deployment is promoted, so the previo
 
 ### Deploy notifications (Discord)
 
-`.github/workflows/deploy-notifications.yml` listens for the `deployment` (start) and `deployment_status` (success/failure) events Vercel's GitHub integration emits and runs `scripts/notifyDeploy.mjs`. Only **Production** deployments are reported:
+`.github/workflows/deploy-notifications.yml` listens for the events Vercel's GitHub integration emits: the `Vercel` commit status going `pending` (build started, including redeploys) and `deployment_status` (success/failure) and runs `scripts/notifyDeploy.mjs`. Only **Production** deployments are reported:
 
 - 🚀 **started** and 🪐 **succeeded** go to the deploy channel. The success message lists what shipped: commit headlines (PR titles for merge commits) since the previous successful production deployment.
 - 💥 **failed** (Vercel `failure`/`error`, including failed migrations) goes to a separate failures channel.

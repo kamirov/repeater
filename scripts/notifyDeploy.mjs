@@ -5,8 +5,8 @@ import { fileURLToPath } from "node:url";
 /**
  * Posts Vercel production deployment lifecycle events to Discord.
  *
- * Vercel's GitHub integration emits a `deployment` event when a deployment is created
- * (-> started) and `deployment_status` events when it finishes (-> succeeded/failed);
+ * Vercel's GitHub integration emits a `Vercel` commit status (`status` event) when a build
+ * starts (-> started) and `deployment_status` events when it finishes (-> succeeded/failed);
  * the workflow in .github/workflows/deploy-notifications.yml feeds the payload to this script.
  *   - started / succeeded -> DISCORD_DEPLOY_WEBHOOK_URL
  *   - failed              -> DISCORD_FAILURE_WEBHOOK_URL
@@ -22,13 +22,20 @@ const SUPPRESS_EMBEDS = 4;
 
 /**
  * Maps a GitHub deployment status state to a notification kind, or null to ignore it.
- * "started" is never derived from a status: Vercel only reports terminal statuses, so
- * the start is announced from the `deployment` (created) event instead.
+ * "started" never comes from a deployment status: Vercel creates the GitHub deployment
+ * only once the build finishes. See classifyCommitStatus.
  */
 export function classifyState(state) {
   if (state === "success") return "succeeded";
   if (state === "failure" || state === "error") return "failed";
   return null;
+}
+
+const VERCEL_STATUS_CONTEXT = "Vercel";
+
+/** True for Vercel's build-start commit status (`Vercel`, state `pending`). */
+export function isVercelStart(event) {
+  return event.context === VERCEL_STATUS_CONTEXT && event.state === "pending";
 }
 
 /** Picks the Discord webhook for a notification kind; throws if it is not configured. */
@@ -164,14 +171,16 @@ export async function resolveBranch({ fetch, token, repo, deployment, defaultBra
 }
 
 /**
- * Handles one `deployment` or `deployment_status` event payload. Returns the kind posted
+ * Handles one `status` or `deployment_status` event payload. Returns the kind posted
  * ("started" | "succeeded" | "failed") or "skipped" when nothing was reported.
  */
 export async function runNotify(event, env, fetch = globalThis.fetch) {
+  if (event.deployment_status === undefined && event.context !== undefined) {
+    return runStarted(event, env, fetch);
+  }
   const { deployment, deployment_status: status, repository } = event;
   if (deployment?.environment !== "Production") return "skipped";
-  // A bare `deployment` event (no status yet) means the deploy just started.
-  const kind = status ? classifyState(status.state) : "started";
+  const kind = classifyState(status?.state);
   if (!kind) return "skipped";
 
   const token = env.GITHUB_TOKEN;
@@ -185,16 +194,44 @@ export async function runNotify(event, env, fetch = globalThis.fetch) {
     repo: repository.name,
     sha: deployment.sha,
     branch: await resolveBranch({ fetch, token, repo, deployment, defaultBranch: repository.default_branch }),
-    logUrl: status?.log_url || status?.target_url,
+    logUrl: status.log_url || status.target_url,
     bullets,
   });
+  await postDiscord(fetch, webhook, payload);
+  return kind;
+}
+
+async function postDiscord(fetch, webhook, payload) {
   const response = await fetch(webhook, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
   if (!response.ok) throw new Error(`Discord webhook post failed (${response.status}): ${await response.text()}`);
-  return kind;
+}
+
+/**
+ * Vercel posts a `Vercel` commit status of `pending` ("Vercel is deploying your app") when a
+ * build begins, redeploys included. The status carries no environment (the GitHub deployment
+ * only exists once the build ends), and `branches` merely lists branches containing the commit,
+ * so a Preview rebuild of an already-merged commit would look the same. Production builds the
+ * default branch's head, so require the commit to be exactly that head.
+ */
+async function runStarted(event, env, fetch) {
+  if (!isVercelStart(event)) return "skipped";
+  const { repository } = event;
+  const webhook = webhookFor("started", env); // fail early, before any API calls
+  const head = await github(fetch, env.GITHUB_TOKEN, `/repos/${repository.full_name}/commits/${encodeURIComponent(repository.default_branch)}`);
+  if (head.sha !== event.sha) return "skipped";
+  await postDiscord(fetch, webhook, buildDiscordPayload({
+    kind: "started",
+    repo: repository.name,
+    sha: event.sha,
+    branch: repository.default_branch,
+    logUrl: event.target_url,
+    bullets: [],
+  }));
+  return "started";
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
