@@ -12,6 +12,7 @@ Repeater is a browser-based dance practice studio. Dance styles, ordered moves, 
 - Optimistic saves with focused loading, error, retry, and rollback states
 - One-time import from the former browser-local data format
 - Light, dark, and system themes
+- Optional Discord error reporting for backend and frontend failures
 
 ## Environment
 
@@ -33,6 +34,9 @@ DATABASE_URL_UNPOOLED=postgresql://...
 
 # Shared word or phrase required by deployed production requests
 REPEATER_SECRET_WORD=...
+
+# Optional: Discord webhook that receives error reports (see "Error reporting")
+ERROR_REPORT_DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/ID/TOKEN
 ```
 
 Never use committed or previously exposed credentials. Configure the same variables in Vercel for preview and production deployments.
@@ -104,6 +108,33 @@ Add two Discord webhook URLs as repository **variables** (**Settings → Secrets
 - `DISCORD_FAILURE_WEBHOOK_URL`: failures
 
 A missing webhook fails the workflow run loudly rather than silently dropping the notification. No Vercel plan features or extra tokens are needed; the workflow uses the built-in `GITHUB_TOKEN`.
+
+## Error reporting (Discord)
+
+Backend and frontend errors are packaged and posted to a Discord channel through an incoming webhook. Set `ERROR_REPORT_DISCORD_WEBHOOK_URL` (server-side only; add it in Vercel for the environments you want covered). If it is unset or is not a `discord.com` / `discordapp.com` `/api/webhooks/` URL, reporting is disabled with a single console warning and the app is unaffected. The browser never talks to Discord.
+
+Each report is one webhook POST (multipart/form-data): a red **Error report** embed (incident id, source `repeater-ui` or `repeater-api`, kind, environment, build, route, error, failing request, and for browser errors the last six actions) plus the full diagnostics as an attached, pretty-printed `diagnostics-YYYY-MM-DDTHH-MM-SSZ.json`.
+
+**Reported**
+
+- Backend: every 5xx response and any error that escapes a handler, with the failing method and path. The report is sent after the response has been flushed (via Vercel's `waitUntil`), so it adds no latency.
+- Frontend: uncaught errors, unhandled promise rejections, React render crashes (error boundary), and API calls that fail at the network level (which the server cannot see).
+
+**Not reported:** aborted requests, request failures while offline, `ResizeObserver` loop noise, browser-extension errors, and HTTP error responses (already reported by the server).
+
+**Browser breadcrumbs** (ring buffer of 200) record navigation, every API request (scrubbed URL, method, status, outcome, duration), tab visibility and focus, connectivity, and viewport size.
+
+**Privacy.** Every string is scrubbed of JWTs, bearer tokens, `password` / `token` / `secret` / `api key` / `authorization` pairs, emails, connection-string credentials and Discord webhook URLs; every URL loses its query string and hash; sensitive object keys are redacted; database error parameters are dropped. Request and response bodies are never captured. The scrub runs in the browser and again on the server.
+
+**Flood control.** Identical incidents (kind + name + message + route) are suppressed for 60 seconds, and distinct incidents are limited to 5/minute in the browser and 20/minute on the server. Duplicates do not use up the limit. These counters live in memory per serverless instance, so they are best-effort rather than global.
+
+**Build metadata.** The git short SHA and environment (`prd` / `preview` / `dev`, from `VERCEL_ENV`) are injected at build time (`vite.config.ts`) and read from Vercel's environment on the server.
+
+### `POST /api/error-report`
+
+The browser forwards diagnostics here. **This endpoint is deliberately unauthenticated** (it does not require `X-Repeater-Secret`) so crashes on the access screen can be reported; the shared-secret check applies to every other route except secret-word validation. To keep that safe it accepts only schema-valid `repeater-ui` browser reports and enforces a 256KB body cap (`413`), strict validation (`400`, with the validation issues in the body), server-side re-scrubbing, a per-IP limit of 10 reports/minute (`429`), duplicate suppression (`202`), `503` when reporting is not configured, and `502` when Discord rejects the delivery. It uses its own minimal responses and its failures are never themselves reported, so it cannot recurse.
+
+Tests clear `ERROR_REPORT_DISCORD_WEBHOOK_URL` in `vitest.setup.ts`, so they can never reach a real webhook.
 
 ## Browser storage
 

@@ -18,6 +18,7 @@
     "eslint.config.ts",
     "drizzle.config.ts",
     "api/**/*.ts",
-    "server/**/*.ts"
+    "server/**/*.ts",
+    "shared/**/*.ts"
   ]
 }

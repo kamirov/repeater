@@ -1,3 +1,4 @@
+import { trackedFetch } from "@/lib/errorReporting";
 import type { DanceStyle, Move, RepeaterDataV1, StyleDetails } from "@/types/repeater";
 
 export class RepeaterApiError extends Error {
@@ -8,7 +9,7 @@ export class RepeaterApiError extends Error {
 
 export type RepeaterApi = ReturnType<typeof createRepeaterApi>;
 
-export function createRepeaterApi(fetcher: typeof fetch = fetch) {
+export function createRepeaterApi(fetcher: typeof fetch = trackedFetch) {
   async function request<T>(secret: string, path: string, init?: RequestInit): Promise<T> {
     const response = await fetcher(path, {
       ...init,

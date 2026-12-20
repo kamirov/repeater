@@ -34,6 +34,7 @@ export function createDevApiMiddleware() {
     const apiRequest = {
       method: request.method,
       headers: request.headers,
+      socket: request.socket,
       query: { route },
       body: await readBody(request),
     } as unknown as VercelRequest;
