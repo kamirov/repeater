@@ -4,6 +4,7 @@ import {
   classifyState,
   commitHeadline,
   findPreviousSuccessSha,
+  productionStartBranch,
   resolveBranch,
   runNotify,
   webhookFor,
@@ -11,6 +12,16 @@ import {
 
 const SHA = "dd53dc6aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const PREV = "1111111bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+
+const commitStatus = (overrides = {}) => ({
+  sha: SHA,
+  context: "Vercel",
+  state: "pending",
+  target_url: "https://vercel.com/inspect/y",
+  branches: [{ name: "feature" }, { name: "main" }],
+  repository: { full_name: "kamirov/repeater", name: "repeater", default_branch: "main" },
+  ...overrides,
+});
 
 const event = (state = "success", overrides = {}) => ({
   deployment_status: { state, log_url: "https://vercel.com/inspect/x", target_url: "https://x.vercel.app", id: 9 },
@@ -35,6 +46,16 @@ describe("classifyState", () => {
   it.each([["success", "succeeded"], ["failure", "failed"], ["error", "failed"]])(
     "%s -> %s", (state, kind) => expect(classifyState(state)).toBe(kind));
   it.each(["inactive", "weird", "pending", "queued", "in_progress"])("ignores %s", (state) => expect(classifyState(state)).toBeNull());
+});
+
+describe("productionStartBranch", () => {
+  it("returns the default branch for a Vercel pending status", () => {
+    expect(productionStartBranch(commitStatus(), "main")).toBe("main");
+  });
+  it("returns null otherwise", () => {
+    expect(productionStartBranch(commitStatus({ branches: undefined }), "main")).toBeNull();
+    expect(productionStartBranch(commitStatus({ state: "failure" }), "main")).toBeNull();
+  });
 });
 
 describe("webhookFor", () => {
@@ -178,11 +199,25 @@ describe("runNotify", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
-  it("posts start from a bare deployment event", async () => {
-    const { deployment_status: _omit, ...bare } = event("pending");
+  it("posts start from a Vercel pending commit status on the default branch", async () => {
     const fetch = fakeFetch({ "discord/deploy": {} });
-    expect(await runNotify(bare, env, fetch)).toBe("started");
-    expect(postedTo(fetch)[0][0]).toBe("https://discord/deploy");
+    expect(await runNotify(commitStatus(), env, fetch)).toBe("started");
+    const [[url, init]] = postedTo(fetch);
+    expect(url).toBe("https://discord/deploy");
+    expect(JSON.parse(init.body).content).toBe("🚀 Deploy started for **repeater** @ `dd53dc6` (branch `main`) — [Logs](<https://vercel.com/inspect/y>)");
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips commit statuses that are not a production start", async () => {
+    const fetch = fakeFetch({});
+    expect(await runNotify(commitStatus({ state: "success" }), env, fetch)).toBe("skipped");
+    expect(await runNotify(commitStatus({ context: "ci/other" }), env, fetch)).toBe("skipped");
+    expect(await runNotify(commitStatus({ branches: [{ name: "feature" }] }), env, fetch)).toBe("skipped");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("requires the deploy webhook for starts", async () => {
+    await expect(runNotify(commitStatus(), { GITHUB_TOKEN: "t" }, fakeFetch({}))).rejects.toThrow(/DISCORD_DEPLOY_WEBHOOK_URL/);
   });
 
   it("ignores in-flight statuses so a start is not announced twice", async () => {
