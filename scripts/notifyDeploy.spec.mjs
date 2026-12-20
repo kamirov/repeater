@@ -1,0 +1,217 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  buildDiscordPayload,
+  classifyState,
+  commitHeadline,
+  findPreviousSuccessSha,
+  runNotify,
+  webhookFor,
+} from "./notifyDeploy.mjs";
+
+const SHA = "dd53dc6aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+const PREV = "1111111bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+
+const event = (state = "success", overrides = {}) => ({
+  deployment_status: { state, log_url: "https://vercel.com/inspect/x", target_url: "https://x.vercel.app", id: 9 },
+  deployment: { id: 5, sha: SHA, ref: "main", environment: "Production", created_at: "2026-12-20T10:00:00Z" },
+  repository: { full_name: "kamirov/repeater", name: "repeater" },
+  ...overrides,
+});
+
+const env = { GITHUB_TOKEN: "t", DISCORD_DEPLOY_WEBHOOK_URL: "https://discord/deploy", DISCORD_FAILURE_WEBHOOK_URL: "https://discord/fail" };
+
+/** Fake GitHub + Discord fetch keyed by URL substring. */
+function fakeFetch(routes) {
+  return vi.fn(async (url, init) => {
+    for (const [needle, body] of Object.entries(routes)) {
+      if (String(url).includes(needle)) return { ok: true, status: 200, json: async () => body, text: async () => "" };
+    }
+    throw new Error(`unrouted ${url} ${init?.method ?? "GET"}`);
+  });
+}
+
+describe("classifyState", () => {
+  it.each([["pending", "started"], ["queued", "started"], ["in_progress", "started"], ["success", "succeeded"], ["failure", "failed"], ["error", "failed"]])(
+    "%s -> %s", (state, kind) => expect(classifyState(state)).toBe(kind));
+  it.each(["inactive", "weird"])("ignores %s", (state) => expect(classifyState(state)).toBeNull());
+});
+
+describe("webhookFor", () => {
+  it("sends start and success to the deploy channel", () => {
+    expect(webhookFor("started", env)).toBe("https://discord/deploy");
+    expect(webhookFor("succeeded", env)).toBe("https://discord/deploy");
+  });
+  it("sends failures to the failure channel", () => expect(webhookFor("failed", env)).toBe("https://discord/fail"));
+  it("fails loudly when a webhook is missing", () => {
+    expect(() => webhookFor("failed", { ...env, DISCORD_FAILURE_WEBHOOK_URL: " " })).toThrow(/DISCORD_FAILURE_WEBHOOK_URL/);
+    expect(() => webhookFor("started", {})).toThrow(/DISCORD_DEPLOY_WEBHOOK_URL/);
+  });
+});
+
+describe("commitHeadline", () => {
+  it("uses the subject of normal commits", () => expect(commitHeadline("Fix thing\n\nbody")).toBe("Fix thing"));
+  it("uses the PR title for GitHub merge commits", () =>
+    expect(commitHeadline("Merge pull request #12 from kamirov/x\n\nAdd announcements")).toBe("Add announcements"));
+  it("skips branch merges", () => expect(commitHeadline("Merge branch 'main' into x")).toBeNull());
+  it("skips empty messages", () => expect(commitHeadline("")).toBeNull());
+});
+
+describe("buildDiscordPayload", () => {
+  const base = { repo: "repeater", sha: SHA, branch: "main", logUrl: "https://l", bullets: [] };
+  it("formats a started message", () => {
+    const { content } = buildDiscordPayload({ ...base, kind: "started" });
+    expect(content).toBe("🚀 Deploy started for **repeater** @ `dd53dc6` (branch `main`) — [Logs](<https://l>)");
+  });
+  it("formats success with quoted bullets", () => {
+    const { content } = buildDiscordPayload({ ...base, kind: "succeeded", bullets: ["A", "B"] });
+    expect(content).toBe("🪐 Deploy **succeeded** for **repeater** @ `dd53dc6` (branch `main`) — [Logs](<https://l>)\n> • A\n> • B");
+  });
+  it("formats failure", () =>
+    expect(buildDiscordPayload({ ...base, kind: "failed" }).content).toMatch(/^💥 Deploy \*\*failed\*\* for/));
+  it("caps bullets and length", () => {
+    const bullets = Array.from({ length: 40 }, (_, i) => `item ${i} ${"x".repeat(300)}`);
+    const { content } = buildDiscordPayload({ ...base, kind: "succeeded", bullets });
+    expect(content.length).toBeLessThanOrEqual(2000);
+    expect(content).toMatch(/…and \d+ more/);
+  });
+  it("suppresses embeds and mentions", () => {
+    const p = buildDiscordPayload({ ...base, kind: "started" });
+    expect(p.flags).toBe(4);
+    expect(p.allowed_mentions).toEqual({ parse: [] });
+  });
+});
+
+describe("findPreviousSuccessSha", () => {
+  it("returns the newest earlier successful deployment sha", async () => {
+    const fetch = fakeFetch({
+      "/deployments?": [
+        { id: 5, sha: SHA, created_at: "2026-12-20T10:00:00Z" },
+        { id: 4, sha: "failedsha", created_at: "2026-12-19T10:00:00Z" },
+        { id: 3, sha: PREV, created_at: "2026-12-18T10:00:00Z" },
+      ],
+      "/deployments/4/statuses": [{ state: "error" }],
+      "/deployments/3/statuses": [{ state: "success" }],
+    });
+    expect(await findPreviousSuccessSha({ fetch, token: "t", repo: "kamirov/repeater", deployment: event().deployment })).toBe(PREV);
+  });
+  it("follows pages until it finds a successful baseline", async () => {
+    const failed = Array.from({ length: 100 }, (_, i) => ({ id: 1000 + i, sha: `f${i}`, created_at: `2026-12-19T10:${String(i % 60).padStart(2, "0")}:00Z` }));
+    const fetch = vi.fn(async (url) => {
+      const u = String(url);
+      const body = u.includes("/statuses")
+        ? [{ state: u.includes("/deployments/3/") ? "success" : "error" }]
+        : u.includes("page=2")
+          ? [{ id: 3, sha: PREV, created_at: "2026-12-10T10:00:00Z" }]
+          : [{ id: 5, sha: SHA, created_at: "2026-12-20T10:00:00Z" }, ...failed];
+      return { ok: true, status: 200, json: async () => body };
+    });
+    expect(await findPreviousSuccessSha({ fetch, token: "t", repo: "kamirov/repeater", deployment: event().deployment })).toBe(PREV);
+  });
+  it("returns null when none exists", async () => {
+    const fetch = fakeFetch({ "/deployments?": [{ id: 5, sha: SHA, created_at: "2026-12-20T10:00:00Z" }] });
+    expect(await findPreviousSuccessSha({ fetch, token: "t", repo: "kamirov/repeater", deployment: event().deployment })).toBeNull();
+  });
+});
+
+describe("runNotify", () => {
+  const postedTo = (fetch) => fetch.mock.calls.filter(([, i]) => i?.method === "POST");
+
+  it("ignores non-production deployments", async () => {
+    const fetch = fakeFetch({});
+    const r = await runNotify(event("success", { deployment: { ...event().deployment, environment: "Preview" } }), env, fetch);
+    expect(r).toBe("skipped");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("ignores states that are not reportable", async () => {
+    expect(await runNotify(event("inactive"), env, fakeFetch({}))).toBe("skipped");
+  });
+
+  it("posts success with commit headlines to the deploy channel", async () => {
+    const fetch = fakeFetch({
+      "/deployments?": [{ id: 5, sha: SHA, created_at: "2026-12-20T10:00:00Z" }, { id: 3, sha: PREV, created_at: "2026-12-18T10:00:00Z" }],
+      "/deployments/3/statuses": [{ state: "success" }],
+      "/compare/": { commits: [
+        { commit: { message: "Merge pull request #1 from a/b\n\nAdd thing" } },
+        { commit: { message: "Merge branch 'main' into b" } },
+        { commit: { message: "Tidy" } },
+      ] },
+      "discord/deploy": {},
+    });
+    expect(await runNotify(event("success"), env, fetch)).toBe("succeeded");
+    const [[url, init]] = postedTo(fetch);
+    expect(url).toBe("https://discord/deploy");
+    expect(JSON.parse(init.body).content).toContain("> • Add thing\n> • Tidy");
+  });
+
+  it("posts failure to the failure channel without calling GitHub", async () => {
+    const fetch = fakeFetch({ "discord/fail": {} });
+    expect(await runNotify(event("failure"), env, fetch)).toBe("failed");
+    expect(postedTo(fetch)[0][0]).toBe("https://discord/fail");
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("posts start only for the first started-class status of a deployment", async () => {
+    const statuses = [{ id: 9, state: "pending" }, { id: 8, state: "queued" }];
+    const dup = fakeFetch({ "/deployments/5/statuses": statuses, "discord/deploy": {} });
+    expect(await runNotify(event("pending"), env, dup)).toBe("skipped");
+    const first = fakeFetch({ "/deployments/5/statuses": [{ id: 9, state: "pending" }], "discord/deploy": {} });
+    expect(await runNotify(event("pending"), env, first)).toBe("started");
+  });
+
+  it("fails before calling any API when the needed webhook is missing", async () => {
+    const fetch = fakeFetch({});
+    await expect(runNotify(event("success"), { GITHUB_TOKEN: "t" }, fetch)).rejects.toThrow(/DISCORD_DEPLOY_WEBHOOK_URL/);
+    await expect(runNotify(event("failure"), { GITHUB_TOKEN: "t", DISCORD_DEPLOY_WEBHOOK_URL: "x" }, fetch)).rejects.toThrow(/DISCORD_FAILURE_WEBHOOK_URL/);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("falls back to the head commit when there is no previous successful deployment", async () => {
+    const fetch = fakeFetch({
+      "/deployments?": [{ id: 5, sha: SHA, created_at: "2026-12-20T10:00:00Z" }],
+      [`/commits/${SHA}`]: { commit: { message: "First deploy\n\nbody" } },
+      "discord/deploy": {},
+    });
+    expect(await runNotify(event("success"), env, fetch)).toBe("succeeded");
+    expect(JSON.parse(postedTo(fetch)[0][1].body).content).toContain("> • First deploy");
+  });
+
+  it("lists no bullets when the previous successful deployment has the same sha", async () => {
+    const fetch = fakeFetch({
+      "/deployments?": [{ id: 5, sha: SHA, created_at: "2026-12-20T10:00:00Z" }, { id: 3, sha: SHA, created_at: "2026-12-18T10:00:00Z" }],
+      "/deployments/3/statuses": [{ state: "success" }],
+      "discord/deploy": {},
+    });
+    expect(await runNotify(event("success"), env, fetch)).toBe("succeeded");
+    expect(JSON.parse(postedTo(fetch)[0][1].body).content).not.toContain("•");
+  });
+
+  it("fails loudly when GitHub API calls fail", async () => {
+    const fetch = vi.fn(async () => ({ ok: false, status: 403, json: async () => ({}), text: async () => "" }));
+    await expect(runNotify(event("success"), env, fetch)).rejects.toThrow(/GitHub API.*403/);
+  });
+
+  it("follows compare pagination so the shipped list covers the whole range", async () => {
+    const commit = (i) => ({ commit: { message: `change ${i}` } });
+    const page1 = Array.from({ length: 100 }, (_, i) => commit(i));
+    const page2 = Array.from({ length: 20 }, (_, i) => commit(100 + i));
+    const fetch = vi.fn(async (url) => {
+      const u = String(url);
+      let body = {};
+      if (u.includes("/deployments?")) body = [{ id: 5, sha: SHA, created_at: "2026-12-20T10:00:00Z" }, { id: 3, sha: PREV, created_at: "2026-12-18T10:00:00Z" }];
+      else if (u.includes("/deployments/3/statuses")) body = [{ state: "success" }];
+      else if (u.includes("/compare/")) body = { total_commits: 120, commits: u.includes("page=2") ? page2 : page1 };
+      return { ok: true, status: 200, json: async () => body, text: async () => "" };
+    });
+    expect(await runNotify(event("success"), env, fetch)).toBe("succeeded");
+    const compareCalls = fetch.mock.calls.filter(([u]) => String(u).includes("/compare/"));
+    expect(compareCalls).toHaveLength(2);
+    const post = fetch.mock.calls.find(([, i]) => i?.method === "POST");
+    expect(JSON.parse(post[1].body).content).toMatch(/…and \d+ more/);
+  });
+
+  it("throws when Discord rejects the post", async () => {
+    const fetch = vi.fn(async () => ({ ok: false, status: 400, text: async () => "bad" }));
+    await expect(runNotify(event("failure"), env, fetch)).rejects.toThrow(/Discord.*400/);
+  });
+});
