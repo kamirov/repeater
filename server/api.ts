@@ -13,6 +13,9 @@ import {
   updateStyleSchema,
   validateSecretWordSchema,
 } from "./contracts.js";
+import { runAfterResponse } from "./errorReporting/afterResponse.js";
+import { createErrorReportEndpoint, type ErrorReportEndpointDeps } from "./errorReporting/endpoint.js";
+import { serverReporter, type ServerIncident } from "./errorReporting/serverReporter.js";
 import {
   createDatabaseRepository,
   RepositoryConflictError,
@@ -23,7 +26,22 @@ type Dependencies = {
   repository?: RepeaterRepository;
   secret?: string;
   allowUnauthenticated?: boolean;
+  /** Overrides for the unauthenticated `POST /api/error-report` endpoint (tests). */
+  errorReport?: ErrorReportEndpointDeps;
+  /** Receives every 5xx / escaped error after the response is flushed. Must not throw. */
+  reportIncident?: (incident: ServerIncident) => Promise<unknown>;
+  /** Registers background work with the platform (defaults to Vercel's `waitUntil`). */
+  waitUntil?: (promise: Promise<unknown>) => void;
 };
+
+/** Per-request facts the reporting wrapper needs from the route handler. */
+type RequestContext = { status?: number; error?: unknown };
+
+/** The only routes that may be called without the shared secret. Keep in sync with the auth tests. */
+const PUBLIC_ROUTES = {
+  secretWordValidation: "auth/secret-word/validate",
+  errorReport: "error-report",
+} as const;
 
 function secretMatches(provided: string | undefined, expected: string | undefined): boolean {
   if (!provided || !expected) return false;
@@ -43,7 +61,68 @@ function bodyOf(request: VercelRequest): unknown {
 }
 
 export function createApiHandler(dependencies: Dependencies = {}) {
-  return async (request: VercelRequest, response: VercelResponse) => {
+  const handleRoute = createRouteHandler(dependencies);
+  const errorReport = createErrorReportEndpoint(dependencies.errorReport);
+  const reportIncident = dependencies.reportIncident ?? ((incident: ServerIncident) => serverReporter.report(incident));
+
+  return async (request: VercelRequest, response: VercelResponse): Promise<void> => {
+    const parts = routeParts(request);
+
+    // Deliberately unauthenticated so crashes on the login screen can be reported.
+    // It has its own responses and is never itself reported, so it cannot recurse.
+    if (parts.join("/") === PUBLIC_ROUTES.errorReport) {
+      response.setHeader("Cache-Control", "no-store");
+      await errorReport(request, response);
+      return;
+    }
+
+    const context: RequestContext = {};
+    const startedAt = Date.now();
+    const originalStatus = response.status.bind(response);
+    response.status = ((code: number) => {
+      context.status = code;
+      return originalStatus(code);
+    }) as VercelResponse["status"];
+
+    try {
+      await handleRoute(request, response, context, parts);
+    } catch (error) {
+      // Defensive: handleRoute handles its own errors, but nothing may escape unreported.
+      context.error = error;
+      try {
+        if (!response.writableEnded) {
+          response.status(500).json({ error: { code: "INTERNAL_ERROR", message: "The request could not be completed." } });
+        }
+      } catch {
+        // The response is already gone.
+      }
+    }
+
+    if (context.error !== undefined || (context.status ?? 0) >= 500) {
+      const incident: ServerIncident = {
+        error: context.error,
+        method: request.method ?? "GET",
+        path: `/api/${parts.join("/")}`,
+        status: context.status ?? 500,
+        durationMs: Date.now() - startedAt,
+      };
+      runAfterResponse(
+        response,
+        async () => {
+          try {
+            await reportIncident(incident);
+          } catch {
+            // Reporting failures are never surfaced.
+          }
+        },
+        dependencies.waitUntil,
+      );
+    }
+  };
+}
+
+function createRouteHandler(dependencies: Dependencies) {
+  return async (request: VercelRequest, response: VercelResponse, context: RequestContext, parts: string[]) => {
     response.setHeader("Cache-Control", "no-store");
     const allowUnauthenticated = dependencies.allowUnauthenticated === true;
     const expectedSecret = dependencies.secret ?? process.env.REPEATER_SECRET_WORD;
@@ -52,10 +131,9 @@ export function createApiHandler(dependencies: Dependencies = {}) {
     }
     let ownedRepository: RepeaterRepository | undefined;
     try {
-      const parts = routeParts(request);
       const method = request.method ?? "GET";
 
-      if (method === "POST" && parts.join("/") === "auth/secret-word/validate") {
+      if (method === "POST" && parts.join("/") === PUBLIC_ROUTES.secretWordValidation) {
         const { secretWord } = validateSecretWordSchema.parse(bodyOf(request));
         return response.status(200).json({ valid: allowUnauthenticated || secretMatches(secretWord, expectedSecret) });
       }
@@ -133,6 +211,7 @@ export function createApiHandler(dependencies: Dependencies = {}) {
       if (error instanceof RepositoryConflictError) {
         return response.status(409).json({ error: { code: "BACKEND_NOT_EMPTY", message: error.message } });
       }
+      context.error = error;
       console.error("Repeater API request failed", error instanceof Error ? error.message : "Unknown error");
       return response.status(500).json({ error: { code: "INTERNAL_ERROR", message: "The request could not be completed." } });
     } finally {
