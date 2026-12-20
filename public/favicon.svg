@@ -1,9 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="116" fill="#c2522b"/>
-  <g fill="none" stroke="#fbf3e8" stroke-width="44" stroke-linecap="round" stroke-linejoin="round">
-    <g opacity="0.35" transform="translate(44 -4)">
-      <path d="M170 392V132h96a72 72 0 0 1 0 144h-96M266 276l76 116"/>
+  <rect width="512" height="512" rx="116" fill="#c4542e"/>
+  <g fill="#f7f0e7">
+    <g id="a">
+      <path d="M132.4 215.8A130 130 0 0 1 378.2 211.5" fill="none" stroke="#f7f0e7" stroke-width="34" stroke-linecap="round"/>
+      <path d="M415 197L397 262L342 224Z" stroke="#f7f0e7" stroke-width="8" stroke-linejoin="round"/>
     </g>
-    <path d="M150 392V132h96a72 72 0 0 1 0 144h-96M246 276l76 116"/>
+    <use href="#a" transform="rotate(180 256 256)"/>
+    <rect x="185" y="225" width="22" height="61" rx="11"/>
+    <rect x="215" y="200" width="22" height="111" rx="11"/>
+    <rect x="245" y="180" width="22" height="151" rx="11"/>
+    <rect x="275" y="200" width="22" height="111" rx="11"/>
+    <rect x="305" y="225" width="22" height="61" rx="11"/>
   </g>
 </svg>
