@@ -91,6 +91,20 @@ Vercel runs `pnpm build:vercel` (`scripts/vercel-build.mjs`) as the build comman
 
 Migrations are applied just before the new deployment is promoted, so the previous deployment briefly runs against the new schema. Additive changes (new tables, nullable or defaulted columns) are safe; split destructive changes such as dropping or renaming a column across two deployments.
 
+### Deploy notifications (Discord)
+
+`.github/workflows/deploy-notifications.yml` listens for the `deployment_status` events Vercel's GitHub integration emits and runs `scripts/notifyDeploy.mjs`. Only **Production** deployments are reported:
+
+- 🚀 **started** and 🪐 **succeeded** go to the deploy channel. The success message lists what shipped: commit headlines (PR titles for merge commits) since the previous successful production deployment.
+- 💥 **failed** (Vercel `failure`/`error`, including failed migrations) goes to a separate failures channel.
+
+Add two Discord webhook URLs as repository **variables** (**Settings → Secrets and variables → Actions → Variables**). Secrets with the same names are only an optional fallback if a variable isn't set:
+
+- `DISCORD_DEPLOY_WEBHOOK_URL`: started and succeeded
+- `DISCORD_FAILURE_WEBHOOK_URL`: failures
+
+A missing webhook fails the workflow run loudly rather than silently dropping the notification. No Vercel plan features or extra tokens are needed; the workflow uses the built-in `GITHUB_TOKEN`.
+
 ## Browser storage
 
 Canonical dance data is no longer stored in the browser. The browser retains only:
