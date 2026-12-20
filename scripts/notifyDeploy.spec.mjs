@@ -4,7 +4,7 @@ import {
   classifyState,
   commitHeadline,
   findPreviousSuccessSha,
-  productionStartBranch,
+  isVercelStart,
   resolveBranch,
   runNotify,
   webhookFor,
@@ -18,7 +18,6 @@ const commitStatus = (overrides = {}) => ({
   context: "Vercel",
   state: "pending",
   target_url: "https://vercel.com/inspect/y",
-  branches: [{ name: "feature" }, { name: "main" }],
   repository: { full_name: "kamirov/repeater", name: "repeater", default_branch: "main" },
   ...overrides,
 });
@@ -48,13 +47,11 @@ describe("classifyState", () => {
   it.each(["inactive", "weird", "pending", "queued", "in_progress"])("ignores %s", (state) => expect(classifyState(state)).toBeNull());
 });
 
-describe("productionStartBranch", () => {
-  it("returns the default branch for a Vercel pending status", () => {
-    expect(productionStartBranch(commitStatus(), "main")).toBe("main");
-  });
-  it("returns null otherwise", () => {
-    expect(productionStartBranch(commitStatus({ branches: undefined }), "main")).toBeNull();
-    expect(productionStartBranch(commitStatus({ state: "failure" }), "main")).toBeNull();
+describe("isVercelStart", () => {
+  it("matches only Vercel's pending status", () => {
+    expect(isVercelStart(commitStatus())).toBe(true);
+    expect(isVercelStart(commitStatus({ state: "success" }))).toBe(false);
+    expect(isVercelStart(commitStatus({ context: "ci/other" }))).toBe(false);
   });
 });
 
@@ -199,20 +196,24 @@ describe("runNotify", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
-  it("posts start from a Vercel pending commit status on the default branch", async () => {
-    const fetch = fakeFetch({ "discord/deploy": {} });
+  it("posts start from a Vercel pending status for the default branch head", async () => {
+    const fetch = fakeFetch({ "/commits/main": { sha: SHA }, "discord/deploy": {} });
     expect(await runNotify(commitStatus(), env, fetch)).toBe("started");
     const [[url, init]] = postedTo(fetch);
     expect(url).toBe("https://discord/deploy");
     expect(JSON.parse(init.body).content).toBe("🚀 Deploy started for **repeater** @ `dd53dc6` (branch `main`) — [Logs](<https://vercel.com/inspect/y>)");
-    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
-  it("skips commit statuses that are not a production start", async () => {
+  it("skips a pending status for a commit that is not the default branch head", async () => {
+    const fetch = fakeFetch({ "/commits/main": { sha: PREV } });
+    expect(await runNotify(commitStatus(), env, fetch)).toBe("skipped");
+    expect(postedTo(fetch)).toHaveLength(0);
+  });
+
+  it("skips commit statuses that are not a Vercel start without calling any API", async () => {
     const fetch = fakeFetch({});
     expect(await runNotify(commitStatus({ state: "success" }), env, fetch)).toBe("skipped");
     expect(await runNotify(commitStatus({ context: "ci/other" }), env, fetch)).toBe("skipped");
-    expect(await runNotify(commitStatus({ branches: [{ name: "feature" }] }), env, fetch)).toBe("skipped");
     expect(fetch).not.toHaveBeenCalled();
   });
 

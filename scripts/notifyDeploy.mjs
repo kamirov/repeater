@@ -33,15 +33,9 @@ export function classifyState(state) {
 
 const VERCEL_STATUS_CONTEXT = "Vercel";
 
-/**
- * Vercel posts a `Vercel` commit status of `pending` ("Vercel is deploying your app") when a
- * build begins (including redeploys). Returns the production branch it is building, or null
- * if this `status` event is not a production deploy start.
- */
-export function productionStartBranch(event, defaultBranch) {
-  if (event.context !== VERCEL_STATUS_CONTEXT || event.state !== "pending") return null;
-  const names = (event.branches ?? []).map((b) => b.name);
-  return names.includes(defaultBranch) ? defaultBranch : null;
+/** True for Vercel's build-start commit status (`Vercel`, state `pending`). */
+export function isVercelStart(event) {
+  return event.context === VERCEL_STATUS_CONTEXT && event.state === "pending";
 }
 
 /** Picks the Discord webhook for a notification kind; throws if it is not configured. */
@@ -216,16 +210,24 @@ async function postDiscord(fetch, webhook, payload) {
   if (!response.ok) throw new Error(`Discord webhook post failed (${response.status}): ${await response.text()}`);
 }
 
+/**
+ * Vercel posts a `Vercel` commit status of `pending` ("Vercel is deploying your app") when a
+ * build begins, redeploys included. The status carries no environment (the GitHub deployment
+ * only exists once the build ends), and `branches` merely lists branches containing the commit,
+ * so a Preview rebuild of an already-merged commit would look the same. Production builds the
+ * default branch's head, so require the commit to be exactly that head.
+ */
 async function runStarted(event, env, fetch) {
+  if (!isVercelStart(event)) return "skipped";
   const { repository } = event;
-  const branch = productionStartBranch(event, repository.default_branch);
-  if (!branch) return "skipped";
-  const webhook = webhookFor("started", env);
+  const webhook = webhookFor("started", env); // fail early, before any API calls
+  const head = await github(fetch, env.GITHUB_TOKEN, `/repos/${repository.full_name}/commits/${encodeURIComponent(repository.default_branch)}`);
+  if (head.sha !== event.sha) return "skipped";
   await postDiscord(fetch, webhook, buildDiscordPayload({
     kind: "started",
     repo: repository.name,
     sha: event.sha,
-    branch,
+    branch: repository.default_branch,
     logUrl: event.target_url,
     bullets: [],
   }));
