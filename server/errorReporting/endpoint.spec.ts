@@ -185,6 +185,14 @@ describe("POST /api/error-report", () => {
     expect((await send(report())).statusCode).toBe(202);
   });
 
+  it("does not let one IP's rejected reports use up the global allowance of other clients", async () => {
+    const { send } = setup();
+    for (let i = 0; i < 40; i++) await send(report(), { ip: "203.0.113.9" }); // 10 accepted, 30 rejected
+    const others: number[] = [];
+    for (let i = 0; i < 20; i++) others.push((await send(report(), { ip: `198.51.100.${i + 1}` })).statusCode);
+    expect(others.every((status) => status === 202)).toBe(true);
+  });
+
   it("a rate-limited report can be retried later (it was not recorded as sent)", async () => {
     let now = 1_700_000_000_000;
     const { send } = setup({ now: () => now });

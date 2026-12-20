@@ -41,6 +41,10 @@ export function createRateLimiter({
       hits.set(key, times);
       return true;
     },
+    /** Gives back the most recent hit for `key` (a reservation that was never used). */
+    refund(key: string): void {
+      hits.get(key)?.pop();
+    },
     size: () => hits.size,
   };
 }
@@ -82,6 +86,10 @@ export function createFloodControl({
       if (!limiter.take("all")) return "rate-limited";
       seen.set(key, current);
       return "send";
+    },
+    /** Undoes a `check` that returned "send" for a report that was then rejected before any delivery attempt. */
+    cancel(key: string) {
+      if (seen.delete(key)) limiter.refund("all");
     },
     /** Lets a failed delivery be retried before the dedupe window ends. */
     forget(key: string) {

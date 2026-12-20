@@ -72,6 +72,26 @@ describe("createFloodControl", () => {
   });
 });
 
+describe("createFloodControl cancel()", () => {
+  it("refunds the rate-limit slot and the dedupe entry of a report that was never attempted", () => {
+    const flood = createFloodControl({ maxPerMinute: 2 });
+    expect(flood.check("a")).toBe("send");
+    flood.cancel("a");
+    expect(flood.check("b")).toBe("send");
+    expect(flood.check("a")).toBe("send"); // not a duplicate: the cancelled attempt is forgotten
+    expect(flood.check("c")).toBe("rate-limited"); // only b and a hold slots
+  });
+
+  it("only refunds once per reservation", () => {
+    const flood = createFloodControl({ maxPerMinute: 1 });
+    flood.check("a");
+    flood.cancel("a");
+    flood.cancel("a");
+    expect(flood.check("b")).toBe("send");
+    expect(flood.check("c")).toBe("rate-limited");
+  });
+});
+
 describe("incidentKey", () => {
   it("joins kind, name, message and route", () => {
     expect(incidentKey({ kind: "browser", name: "TypeError", message: "x", route: "/" })).toBe("browser|TypeError|x|/");

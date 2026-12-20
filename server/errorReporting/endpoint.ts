@@ -87,8 +87,10 @@ export function createErrorReportEndpoint(deps: ErrorReportEndpointDeps = {}) {
       // Duplicates are answered first so they cannot consume the rate limits.
       const verdict = flood.check(key);
       if (verdict === "duplicate") return reply(202, { accepted: true, duplicate: true });
-      if (verdict === "rate-limited" || !ipLimiter.take(clientIp(request))) {
-        flood.forget(key);
+      if (verdict === "rate-limited") return reply(429, { error: { code: "RATE_LIMITED" } });
+      if (!ipLimiter.take(clientIp(request))) {
+        // Nothing was sent: refund the global slot so one noisy IP cannot starve everyone else.
+        flood.cancel(key);
         return reply(429, { error: { code: "RATE_LIMITED" } });
       }
 
