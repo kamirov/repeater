@@ -149,6 +149,25 @@ async function isFirstStartedStatus({ fetch, token, repo, deployment, status }) 
   return !earliest || earliest.id === status.id;
 }
 
+const SHA_PATTERN = /^[0-9a-f]{7,40}$/i;
+
+/**
+ * Vercel often reports the commit sha as the deployment ref. In that case look up
+ * which branch currently points at the commit (preferring the default branch);
+ * if that fails or finds nothing, fall back to the short sha rather than blocking the notification.
+ */
+export async function resolveBranch({ fetch, token, repo, deployment, defaultBranch }) {
+  const { ref, sha } = deployment;
+  if (!SHA_PATTERN.test(ref ?? "")) return ref;
+  try {
+    const branches = await github(fetch, token, `/repos/${repo}/commits/${sha}/branches-where-head`);
+    const names = branches.map((b) => b.name);
+    return (defaultBranch && names.includes(defaultBranch) ? defaultBranch : names[0]) ?? ref.slice(0, 7);
+  } catch {
+    return ref.slice(0, 7);
+  }
+}
+
 /**
  * Handles one `deployment_status` event payload. Returns the kind posted
  * ("started" | "succeeded" | "failed") or "skipped" when nothing was reported.
@@ -172,7 +191,7 @@ export async function runNotify(event, env, fetch = globalThis.fetch) {
     kind,
     repo: repository.name,
     sha: deployment.sha,
-    branch: deployment.ref,
+    branch: await resolveBranch({ fetch, token, repo, deployment, defaultBranch: repository.default_branch }),
     logUrl: status.log_url || status.target_url,
     bullets,
   });

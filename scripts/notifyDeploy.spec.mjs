@@ -4,6 +4,7 @@ import {
   classifyState,
   commitHeadline,
   findPreviousSuccessSha,
+  resolveBranch,
   runNotify,
   webhookFor,
 } from "./notifyDeploy.mjs";
@@ -113,6 +114,32 @@ describe("findPreviousSuccessSha", () => {
   });
 });
 
+describe("resolveBranch", () => {
+  const args = (fetch, ref = SHA) => ({ fetch, token: "t", repo: "kamirov/repeater", deployment: { ...event().deployment, ref }, defaultBranch: "main" });
+
+  it("uses the ref as-is when it is already a branch name", async () => {
+    const fetch = fakeFetch({});
+    expect(await resolveBranch(args(fetch, "feature/x"))).toBe("feature/x");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+  it("looks up the branch when Vercel reports a commit sha as the ref", async () => {
+    const fetch = fakeFetch({ [`/commits/${SHA}/branches-where-head`]: [{ name: "feature/x" }, { name: "main" }] });
+    expect(await resolveBranch(args(fetch))).toBe("main");
+  });
+  it("uses the first branch when the default branch is not among them", async () => {
+    const fetch = fakeFetch({ [`/commits/${SHA}/branches-where-head`]: [{ name: "feature/x" }] });
+    expect(await resolveBranch(args(fetch))).toBe("feature/x");
+  });
+  it("falls back to the short sha when no branch points at the commit", async () => {
+    const fetch = fakeFetch({ [`/commits/${SHA}/branches-where-head`]: [] });
+    expect(await resolveBranch(args(fetch))).toBe("dd53dc6");
+  });
+  it("falls back to the short sha instead of failing the notification when the lookup errors", async () => {
+    const fetch = vi.fn(async () => ({ ok: false, status: 500, json: async () => ({}) }));
+    expect(await resolveBranch(args(fetch))).toBe("dd53dc6");
+  });
+});
+
 describe("runNotify", () => {
   const postedTo = (fetch) => fetch.mock.calls.filter(([, i]) => i?.method === "POST");
 
@@ -208,6 +235,13 @@ describe("runNotify", () => {
     expect(compareCalls).toHaveLength(2);
     const post = fetch.mock.calls.find(([, i]) => i?.method === "POST");
     expect(JSON.parse(post[1].body).content).toMatch(/…and \d+ more/);
+  });
+
+  it("shows the real branch name when Vercel reports a sha as the deployment ref", async () => {
+    const fetch = fakeFetch({ [`/commits/${SHA}/branches-where-head`]: [{ name: "main" }], "discord/fail": {} });
+    const ev = event("failure", { deployment: { ...event().deployment, ref: SHA } });
+    expect(await runNotify(ev, env, fetch)).toBe("failed");
+    expect(JSON.parse(postedTo(fetch)[0][1].body).content).toContain("(branch `main`)");
   });
 
   it("throws when Discord rejects the post", async () => {
