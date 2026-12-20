@@ -5,8 +5,9 @@ import { fileURLToPath } from "node:url";
 /**
  * Posts Vercel production deployment lifecycle events to Discord.
  *
- * Vercel's GitHub integration emits `deployment_status` events; the workflow in
- * .github/workflows/deploy-notifications.yml feeds the event payload to this script.
+ * Vercel's GitHub integration emits a `deployment` event when a deployment is created
+ * (-> started) and `deployment_status` events when it finishes (-> succeeded/failed);
+ * the workflow in .github/workflows/deploy-notifications.yml feeds the payload to this script.
  *   - started / succeeded -> DISCORD_DEPLOY_WEBHOOK_URL
  *   - failed              -> DISCORD_FAILURE_WEBHOOK_URL
  * Successful deploys list what shipped: commits since the previous successful
@@ -18,11 +19,13 @@ const MAX_BULLETS = 15;
 const MAX_BULLET_LENGTH = 200;
 const DISCORD_LIMIT = 2000;
 const SUPPRESS_EMBEDS = 4;
-const STARTED_STATES = ["queued", "pending", "in_progress"];
 
-/** Maps a GitHub deployment status state to a notification kind, or null to ignore it. */
+/**
+ * Maps a GitHub deployment status state to a notification kind, or null to ignore it.
+ * "started" is never derived from a status: Vercel only reports terminal statuses, so
+ * the start is announced from the `deployment` (created) event instead.
+ */
 export function classifyState(state) {
-  if (STARTED_STATES.includes(state)) return "started";
   if (state === "success") return "succeeded";
   if (state === "failure" || state === "error") return "failed";
   return null;
@@ -141,14 +144,6 @@ async function shippedBullets({ fetch, token, repo, deployment }) {
   return messages.map(commitHeadline).filter(Boolean);
 }
 
-/** Vercel can emit several in-flight statuses; only the earliest should announce the start. */
-async function isFirstStartedStatus({ fetch, token, repo, deployment, status }) {
-  const statuses = await github(fetch, token, `/repos/${repo}/deployments/${deployment.id}/statuses?per_page=100`);
-  const started = statuses.filter((s) => STARTED_STATES.includes(s.state));
-  const earliest = started.reduce((min, s) => (min === undefined || s.id < min.id ? s : min), undefined);
-  return !earliest || earliest.id === status.id;
-}
-
 const SHA_PATTERN = /^[0-9a-f]{7,40}$/i;
 
 /**
@@ -169,22 +164,20 @@ export async function resolveBranch({ fetch, token, repo, deployment, defaultBra
 }
 
 /**
- * Handles one `deployment_status` event payload. Returns the kind posted
+ * Handles one `deployment` or `deployment_status` event payload. Returns the kind posted
  * ("started" | "succeeded" | "failed") or "skipped" when nothing was reported.
  */
 export async function runNotify(event, env, fetch = globalThis.fetch) {
   const { deployment, deployment_status: status, repository } = event;
   if (deployment?.environment !== "Production") return "skipped";
-  const kind = classifyState(status?.state);
+  // A bare `deployment` event (no status yet) means the deploy just started.
+  const kind = status ? classifyState(status.state) : "started";
   if (!kind) return "skipped";
 
   const token = env.GITHUB_TOKEN;
   const repo = repository.full_name;
   const webhook = webhookFor(kind, env); // fail early, before any API calls
 
-  if (kind === "started" && !(await isFirstStartedStatus({ fetch, token, repo, deployment, status }))) {
-    return "skipped";
-  }
   const bullets = kind === "succeeded" ? await shippedBullets({ fetch, token, repo, deployment }) : [];
 
   const payload = buildDiscordPayload({
@@ -192,7 +185,7 @@ export async function runNotify(event, env, fetch = globalThis.fetch) {
     repo: repository.name,
     sha: deployment.sha,
     branch: await resolveBranch({ fetch, token, repo, deployment, defaultBranch: repository.default_branch }),
-    logUrl: status.log_url || status.target_url,
+    logUrl: status?.log_url || status?.target_url,
     bullets,
   });
   const response = await fetch(webhook, {

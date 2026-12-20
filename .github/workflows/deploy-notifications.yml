@@ -1,11 +1,13 @@
 # Posts Vercel production deploy start/success/failure to Discord.
-# Vercel's GitHub integration reports each deployment as a `deployment_status` event.
+# Vercel's GitHub integration emits a `deployment` event when a deploy starts (Vercel sends no
+# in-progress statuses) and a `deployment_status` event when it succeeds or fails.
 # Config (repo Settings > Secrets and variables > Actions > Variables; same-named secrets only as fallback):
 #   DISCORD_DEPLOY_WEBHOOK_URL   - channel for "started" and "succeeded"
 #   DISCORD_FAILURE_WEBHOOK_URL  - channel for failures
 name: Deploy notifications
 
 on:
+  deployment:
   deployment_status:
 
 permissions:

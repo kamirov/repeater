@@ -32,9 +32,9 @@ function fakeFetch(routes) {
 }
 
 describe("classifyState", () => {
-  it.each([["pending", "started"], ["queued", "started"], ["in_progress", "started"], ["success", "succeeded"], ["failure", "failed"], ["error", "failed"]])(
+  it.each([["success", "succeeded"], ["failure", "failed"], ["error", "failed"]])(
     "%s -> %s", (state, kind) => expect(classifyState(state)).toBe(kind));
-  it.each(["inactive", "weird"])("ignores %s", (state) => expect(classifyState(state)).toBeNull());
+  it.each(["inactive", "weird", "pending", "queued", "in_progress"])("ignores %s", (state) => expect(classifyState(state)).toBeNull());
 });
 
 describe("webhookFor", () => {
@@ -178,12 +178,15 @@ describe("runNotify", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
-  it("posts start only for the first started-class status of a deployment", async () => {
-    const statuses = [{ id: 9, state: "pending" }, { id: 8, state: "queued" }];
-    const dup = fakeFetch({ "/deployments/5/statuses": statuses, "discord/deploy": {} });
-    expect(await runNotify(event("pending"), env, dup)).toBe("skipped");
-    const first = fakeFetch({ "/deployments/5/statuses": [{ id: 9, state: "pending" }], "discord/deploy": {} });
-    expect(await runNotify(event("pending"), env, first)).toBe("started");
+  it("posts start from a bare deployment event", async () => {
+    const { deployment_status: _omit, ...bare } = event("pending");
+    const fetch = fakeFetch({ "discord/deploy": {} });
+    expect(await runNotify(bare, env, fetch)).toBe("started");
+    expect(postedTo(fetch)[0][0]).toBe("https://discord/deploy");
+  });
+
+  it("ignores in-flight statuses so a start is not announced twice", async () => {
+    expect(await runNotify(event("pending"), env, fakeFetch({}))).toBe("skipped");
   });
 
   it("fails before calling any API when the needed webhook is missing", async () => {
