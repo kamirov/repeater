@@ -191,6 +191,25 @@ describe("runNotify", () => {
     await expect(runNotify(event("success"), env, fetch)).rejects.toThrow(/GitHub API.*403/);
   });
 
+  it("follows compare pagination so the shipped list covers the whole range", async () => {
+    const commit = (i) => ({ commit: { message: `change ${i}` } });
+    const page1 = Array.from({ length: 100 }, (_, i) => commit(i));
+    const page2 = Array.from({ length: 20 }, (_, i) => commit(100 + i));
+    const fetch = vi.fn(async (url) => {
+      const u = String(url);
+      let body = {};
+      if (u.includes("/deployments?")) body = [{ id: 5, sha: SHA, created_at: "2026-12-20T10:00:00Z" }, { id: 3, sha: PREV, created_at: "2026-12-18T10:00:00Z" }];
+      else if (u.includes("/deployments/3/statuses")) body = [{ state: "success" }];
+      else if (u.includes("/compare/")) body = { total_commits: 120, commits: u.includes("page=2") ? page2 : page1 };
+      return { ok: true, status: 200, json: async () => body, text: async () => "" };
+    });
+    expect(await runNotify(event("success"), env, fetch)).toBe("succeeded");
+    const compareCalls = fetch.mock.calls.filter(([u]) => String(u).includes("/compare/"));
+    expect(compareCalls).toHaveLength(2);
+    const post = fetch.mock.calls.find(([, i]) => i?.method === "POST");
+    expect(JSON.parse(post[1].body).content).toMatch(/…and \d+ more/);
+  });
+
   it("throws when Discord rejects the post", async () => {
     const fetch = vi.fn(async () => ({ ok: false, status: 400, text: async () => "bad" }));
     await expect(runNotify(event("failure"), env, fetch)).rejects.toThrow(/Discord.*400/);

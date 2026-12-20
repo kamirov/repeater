@@ -113,6 +113,19 @@ export async function findPreviousSuccessSha({ fetch, token, repo, deployment })
   return null;
 }
 
+const MAX_COMPARE_PAGES = 30; // 3000 commits; bounds API usage
+
+/** Commit messages in base...head, following the compare API's pagination. */
+async function compareMessages({ fetch, token, repo, base, head }) {
+  const messages = [];
+  for (let page = 1; page <= MAX_COMPARE_PAGES; page += 1) {
+    const compare = await github(fetch, token, `/repos/${repo}/compare/${base}...${head}?per_page=${PER_PAGE}&page=${page}`);
+    messages.push(...compare.commits.map((c) => c.commit.message));
+    if (compare.commits.length < PER_PAGE || messages.length >= (compare.total_commits ?? 0)) break;
+  }
+  return messages;
+}
+
 /** Commit headlines shipped in this deployment (since the last successful one). */
 async function shippedBullets({ fetch, token, repo, deployment }) {
   const base = await findPreviousSuccessSha({ fetch, token, repo, deployment });
@@ -123,8 +136,7 @@ async function shippedBullets({ fetch, token, repo, deployment }) {
   } else if (base === deployment.sha) {
     messages = [];
   } else {
-    const compare = await github(fetch, token, `/repos/${repo}/compare/${base}...${deployment.sha}`);
-    messages = compare.commits.map((c) => c.commit.message);
+    messages = await compareMessages({ fetch, token, repo, base, head: deployment.sha });
   }
   return messages.map(commitHeadline).filter(Boolean);
 }
