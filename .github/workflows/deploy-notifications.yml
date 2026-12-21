@@ -1,26 +1,22 @@
-# Posts Vercel production deploy start/success/failure to Discord.
-# Vercel's GitHub integration posts a `Vercel` commit status (`status` event) with state `pending`
-# when a build starts, and a `deployment_status` event when it succeeds or fails.
+# Posts Vercel production deploy success/failure to Discord.
+# Vercel's GitHub integration reports each deployment as a `deployment_status` event.
+# There is no "started" message: Vercel's start signals can arrive after the final result.
 # Config (repo Settings > Secrets and variables > Actions > Variables; same-named secrets only as fallback):
-#   DISCORD_DEPLOY_WEBHOOK_URL   - channel for "started" and "succeeded"
+#   DISCORD_DEPLOY_WEBHOOK_URL   - channel for "succeeded"
 #   DISCORD_FAILURE_WEBHOOK_URL  - channel for failures
 name: Deploy notifications
 
 on:
-  status:
   deployment_status:
 
 permissions:
   contents: read
   deployments: read
-  statuses: read
 
 jobs:
   notify:
-    # Production only (the script re-checks): deployment results, or Vercel's build-start status.
-    if: >-
-      (github.event_name == 'deployment_status' && github.event.deployment.environment == 'Production') ||
-      (github.event_name == 'status' && github.event.context == 'Vercel' && github.event.state == 'pending')
+    # Production only; the script re-checks this too.
+    if: github.event.deployment.environment == 'Production'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
