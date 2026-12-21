@@ -97,14 +97,14 @@ Migrations are applied just before the new deployment is promoted, so the previo
 
 ### Deploy notifications (Discord)
 
-`.github/workflows/deploy-notifications.yml` listens for the events Vercel's GitHub integration emits: the `Vercel` commit status going `pending` (build started, including redeploys) and `deployment_status` (success/failure) and runs `scripts/notifyDeploy.mjs`. Only **Production** deployments are reported:
+`.github/workflows/deploy-notifications.yml` listens for the `deployment_status` events Vercel's GitHub integration emits and runs `scripts/notifyDeploy.mjs`. Only **Production** deployments are reported, and only their final outcome (there is no "started" message, because Vercel's start signals can arrive after the success or failure message):
 
-- 🚀 **started** and 🪐 **succeeded** go to the deploy channel. The success message lists what shipped: commit headlines (PR titles for merge commits) since the previous successful production deployment.
+- 🪐 **succeeded** goes to the deploy channel. The success message lists what shipped: commit headlines (PR titles for merge commits) since the previous successful production deployment.
 - 💥 **failed** (Vercel `failure`/`error`, including failed migrations) goes to a separate failures channel.
 
 Add two Discord webhook URLs as repository **variables** (**Settings → Secrets and variables → Actions → Variables**). Secrets with the same names are only an optional fallback if a variable isn't set:
 
-- `DISCORD_DEPLOY_WEBHOOK_URL`: started and succeeded
+- `DISCORD_DEPLOY_WEBHOOK_URL`: succeeded
 - `DISCORD_FAILURE_WEBHOOK_URL`: failures
 
 A missing webhook fails the workflow run loudly rather than silently dropping the notification. No Vercel plan features or extra tokens are needed; the workflow uses the built-in `GITHUB_TOKEN`.
