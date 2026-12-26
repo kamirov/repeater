@@ -28,4 +28,18 @@ export default tseslint.config(
       ],
     },
   },
+  {
+    // Vercel runs these files as unbundled ES modules, where Node requires file extensions.
+    // Type checking, Vite and Vitest all resolve extensionless imports, so only this rule catches them.
+    files: ["api/**/*.ts", "server/**/*.ts", "shared/**/*.ts"],
+    ignores: ["**/*.spec.ts"],
+    rules: {
+      "no-restricted-imports": ["error", {
+        patterns: [{
+          regex: "^\\.{1,2}/(?!.*\\.(js|json)$)",
+          message: "Add the .js extension: Node cannot resolve extensionless imports in the deployed API function.",
+        }],
+      }],
+    },
+  },
 );
