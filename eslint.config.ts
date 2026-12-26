@@ -36,9 +36,13 @@ export default tseslint.config(
     rules: {
       "no-restricted-imports": ["error", {
         patterns: [{
-          regex: "^\\.{1,2}/(?!.*\\.(js|json)$)",
+          regex: "^\\.{1,2}(/|$)(?!.*\\.js$)",
           message: "Add the .js extension: Node cannot resolve extensionless imports in the deployed API function.",
         }],
+      }],
+      "no-restricted-syntax": ["error", {
+        selector: "ImportExpression > Literal[value=/^\\.{1,2}(\\u002F|$)(?!.*\\.js$)/]",
+        message: "Add the .js extension: Node cannot resolve extensionless imports in the deployed API function.",
       }],
     },
   },
