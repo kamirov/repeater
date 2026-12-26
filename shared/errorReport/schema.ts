@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { clip, sanitizeValue } from "./scrub";
+import { clip, sanitizeValue } from "./scrub.js";
 
 export const APP_NAME = "repeater";
 export const MAX_BODY_BYTES = 256 * 1024;

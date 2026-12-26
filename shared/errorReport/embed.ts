@@ -1,5 +1,5 @@
-import { clip } from "./scrub";
-import type { Breadcrumb, Diagnostics } from "./schema";
+import { clip } from "./scrub.js";
+import type { Breadcrumb, Diagnostics } from "./schema.js";
 
 export const EMBED_COLOR = 0xed4245;
 export const MAX_FIELD_VALUE = 1024;
